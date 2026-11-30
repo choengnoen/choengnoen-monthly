@@ -350,6 +350,22 @@ table.tbl-rec .c-del{text-align:center;padding-left:4px;padding-right:8px}
 [data-tbl] table.tbl-rec tfoot tr.tot td{padding:11px 8px}
 [data-tbl] table.tbl-rec tfoot tr.tot td.c-total.num{font-size:15px;padding-right:12px}
 @media(max-width:900px){table.tbl-rec{min-width:820px}}
+/* แบบ "p" — ให้เหมือนตารางอื่นในระบบ (แผน-ผล, แผน-ผลรายเดือน, ราคาต่อหน่วย): หัวตารางฟ้าอ่อน ตัวกรมท่า
+   แถวขาวมีเส้นคั่นบาง ไม่มีกรอบนอก/แถบสลับสี/ช่องรวมสีพิเศษ แถวรวมเป็นตัวหนาพื้นเทาอ่อน */
+[data-tbl="p"] .tbl-wrap:has(.tbl-sum){border:0;border-radius:0;box-shadow:none;background:transparent}
+[data-tbl="p"] table.tbl-sum{font-size:14px}
+[data-tbl="p"] table.tbl-sum thead th,[data-tbl="p"] table.tbl-sum thead th.c-total{background:var(--navy-100);color:var(--navy-900);font-size:14px;font-weight:700;padding:8px 10px;border-bottom:0;box-shadow:none;letter-spacing:0;vertical-align:middle}
+[data-tbl="p"] table.tbl-sum th:first-child,[data-tbl="p"] table.tbl-sum td:first-child{padding-left:10px}
+[data-tbl="p"] table.tbl-sum th:last-child,[data-tbl="p"] table.tbl-sum td:last-child{padding-right:10px}
+[data-tbl="p"] table.tbl-sum td{padding:8px 10px;border-bottom:1px solid var(--line)}
+[data-tbl="p"] table.tbl-sum tbody tr:nth-child(n) td,[data-tbl="p"] table.tbl-sum tbody tr:nth-child(n) td.c-total{background:#fff;box-shadow:none}
+[data-tbl="p"] table.tbl-sum tbody tr:hover td,[data-tbl="p"] table.tbl-sum tbody tr:hover td.c-total{background:#f6faff}
+[data-tbl="p"] table.tbl-sum tbody tr:last-child td{border-bottom:1px solid var(--line)}
+[data-tbl="p"] table.tbl-sum td.num{color:var(--ink)}
+[data-tbl="p"] table.tbl-sum td.zero{color:#b8c1cc}
+[data-tbl="p"] table.tbl-sum tbody tr:nth-child(n) td.c-total{font-size:14px;color:var(--navy-900);font-weight:700}
+[data-tbl="p"] table.tbl-sum .c-code b,[data-tbl="p"] table.tbl-rec .code-tag{background:var(--navy-100);color:var(--navy-800)}
+[data-tbl="p"] table.tbl-sum tfoot tr.tot td,[data-tbl="p"] table.tbl-sum tfoot tr.tot td.c-total.num{background:#f7f9fb;color:var(--navy-900);border:0;border-bottom:1px solid var(--line);padding:10px 10px;font-size:14px;font-weight:700;box-shadow:none}
 .code-tag{display:inline-block;background:var(--navy-100);color:var(--navy-800);font-family:'Kanit','Sarabun',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:.3px;padding:1px 9px;border-radius:999px;margin-right:2px}
 .card-head .small.muted{margin-left:auto}
 .rec-head{font-size:16px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
