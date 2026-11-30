@@ -233,7 +233,7 @@
     const id = RE.recordId(ctx.mk, rec);
     const dupBatch = (ctx.batch || []).filter(function (b) { return b !== rec && RE.recordId(ctx.mk, b) === id; });
     if (dupBatch.length) E('ไฟล์ซ้ำกับ "' + dupBatch[0].file + '" (ข้อมูลชุดเดียวกัน)');
-    if ((ctx.existing || []).some(function (x) { return x.__id === id; })) W('เคยนำเข้ารายการนี้แล้ว — บันทึกอีกครั้งจะเขียนทับของเดิม');
+    // นำเข้ารายการเดิมซ้ำ = เขียนทับได้เลย ไม่เตือน (รหัสเอกสารเดียวกัน จึงไม่เกิดรายการซ้ำ)
 
     // สายทาง / กม.
     if (rec.kmFromM != null && rec.kmToM != null && rec.kmFromM > rec.kmToM) W('กม.เริ่มต้น (' + rec.kmFrom + ') มากกว่า กม.สิ้นสุด (' + rec.kmTo + ')');
