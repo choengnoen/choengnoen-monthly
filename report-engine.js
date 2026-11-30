@@ -1352,6 +1352,19 @@
     return [l1, l2, dims.join(' / '), pt.extra || ''].filter(Boolean).join('\n');
   };
 
+  // บรรทัดรายการ: ขึ้นต้นด้วย - – — • * หรือเลขข้อ "1." "1)"
+  const BULLET_RE = /^\s*(?:[-–—•*●▪]|\d{1,2}[.)](?=\s))/;
+  // แบ่งข้อความเป็นช่วง ๆ ตามบรรทัดธรรมดา / บรรทัดรายการที่อยู่ติดกัน (บรรทัดว่างนับรวมกับช่วงก่อนหน้า)
+  RE.textBlocks = function (text) {
+    return String(text || '').split('\n').reduce(function (out, line) {
+      const last = out[out.length - 1];
+      const bullet = line.trim() ? BULLET_RE.test(line) : !!(last && last.bullet);
+      if (bullet) line = line.trim();   // ช่องว่างหน้าขีดไม่เท่ากันก็ยังตรงกัน
+      if (last && last.bullet === bullet) last.lines.push(line); else out.push({ bullet: bullet, lines: [line] });
+      return out;
+    }, []);
+  };
+
   // pr: ปัญหา 1 เรื่อง, pts: จุดที่อยู่ในสไลด์นี้ (ไม่เกิน 3), photosByPoint: [[{id,w,h,fx,fy}]]
   RE.slideProblem = function (pr, pts, photosByPoint, choices, pageNo, pageCount) {
     const els = [{ type: 'bg', src: A('frame-problem.jpg') }];
@@ -1379,7 +1392,19 @@
     const photoY = CAP_Y + capH + 0.15;
     pts.forEach(function (pt, i) {
       const x = X0 + i * (cw + gap);
-      els.push({ type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: true, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 });
+      const cap = { type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: true, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 };
+      const blocks = RE.textBlocks(cap.text);
+      if (!blocks.some(function (b) { return b.bullet; })) els.push(cap);
+      else {
+        // มีบรรทัดรายการ: ชิดซ้ายให้ขีดตรงกัน โดยวางทั้งชุดไว้กลางช่อง ; บรรทัดธรรมดายังอยู่กึ่งกลาง
+        blocks.forEach(function (b) { b.text = b.lines.join('\n'); b.h = capLines(b.text, capSize) * capSize / 72 * LH; });
+        let y = CAP_Y + Math.max(0, (capH - blocks.reduce(function (s, b) { return s + b.h; }, 0)) / 2);
+        blocks.forEach(function (b) {
+          const bw = b.bullet ? Math.min(cw, b.lines.reduce(function (m, l) { return Math.max(m, textWidthIn(l, capSize)); }, 0) * 1.1 + 0.25) : cw;
+          els.push(Object.assign({}, cap, { x: x + (cw - bw) / 2, y: y, w: bw, h: b.h, text: b.text, align: b.bullet ? 'left' : 'center' }));
+          y += b.h;
+        });
+      }
       const area = { x: x, y: photoY, w: cw, h: PHOTO_BOTTOM - photoY };
       const ph = (photosByPoint[i] || []);
       const lay = RE.layout(ph, area, 0.1, choices ? choices[i] : null);
