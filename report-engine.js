@@ -490,7 +490,7 @@
   function sumObj(o) { return Object.keys(o || {}).reduce(function (s, k) { return s + (Number(o[k]) || 0); }, 0); }
 
   // ข้อมูลกราฟความก้าวหน้าการใช้งบ (12 เดือนของปีงบ) — % สะสม
-  //   แผน: plan.planPct[12] กรอกปีละครั้ง (ตามแผนของแขวง/กรม)
+  //   แผน: สะสมจาก plan.monthlyPlan (นำเข้าไฟล์แผนรายปี) · plan.planPct[12] = รูปแบบเก่า (ถ้ามี)
   //   ผล : เดือนตั้งแต่ข้อมูลยกมาเป็นต้นไป = ผลสะสมในระบบ ÷ แผนรวม
   //        เดือนก่อนข้อมูลยกมา (ระบบไม่มีข้อมูลรายเดือน) = plan.resultPct[12] ที่กรอกเอง ไม่กรอก = เว้นว่าง
   //   เดือนที่ทำรายงาน: ใช้ % ในช่องแผนสะสม/ผลสะสม (pct = พิมพ์เอง/อ่านจากรูป) ก่อน ถ้ามี
@@ -500,8 +500,12 @@
     const num = function (v) { return v == null || v === '' || !isFinite(Number(v)) ? null : Number(v); };
     const carryIdx = plan.carryMk ? cum.months.indexOf(plan.carryMk) : -1;
     const pp = [], rp = [];
+    // แผนรายเดือนจากไฟล์แผนรายปี (plan.monthlyPlan) → % สะสม · ไม่มี = ใช้ plan.planPct (ถ้ามี)
+    const mTot = RE.planMonthTotals(plan), mSum = mTot ? mTot.reduce(function (s, v) { return s + v; }, 0) : 0;
+    let run = 0;
     for (let i = 0; i < 12; i++) {
-      pp.push(num((plan.planPct || [])[i]));
+      if (mSum) { run += mTot[i]; pp.push(round2(run / mSum * 100)); }
+      else pp.push(num((plan.planPct || [])[i]));
       if (i > cum.upto) rp.push(null);
       else if (i < carryIdx) rp.push(num((plan.resultPct || [])[i]));
       else rp.push(cum.planTotal ? round2(cum.cum[i] / cum.planTotal * 100) : null);
@@ -511,6 +515,134 @@
     if (cr != null) rp[cum.upto] = cr;
     const labels = cum.months.map(function (m) { const p = m.split('-'); return Number(p[1]) + '-' + p[0]; });
     return { labels: labels, plan: pp, result: rp, idx: cum.upto, curPlan: pp[cum.upto], curResult: rp[cum.upto] };
+  };
+
+  /* ---------------- แผนรายเดือน (จากไฟล์แผนรายปี) ----------------
+     plan.monthlyPlan = { 'รหัสงาน': [12 ยอดเงิน ต.ค.→ก.ย.] } */
+  // แผนรายเดือนรวมตามกลุ่มงาน → { '21100': [12] } หรือ null ถ้ายังไม่ได้นำเข้า
+  RE.planMonthByGroup = function (plan) {
+    const mp = plan && plan.monthlyPlan;
+    if (!mp || !Object.keys(mp).length) return null;
+    const out = {};
+    RE.GROUPS.forEach(function (g) { out[g.code] = new Array(12).fill(0); });
+    Object.keys(mp).forEach(function (code) {
+      const g = RE.groupOf(code);
+      if (!out[g]) out[g] = new Array(12).fill(0);
+      (mp[code] || []).forEach(function (v, i) { if (i < 12) out[g][i] = round2(out[g][i] + (Number(v) || 0)); });
+    });
+    return out;
+  };
+  RE.planMonthTotals = function (plan) {
+    const byG = RE.planMonthByGroup(plan);
+    if (!byG) return null;
+    const t = new Array(12).fill(0);
+    Object.keys(byG).forEach(function (g) { byG[g].forEach(function (v, i) { t[i] = round2(t[i] + v); }); });
+    return t;
+  };
+  // ผลรายเดือนตามกลุ่มงาน ถึงเดือน mk → { groups: {'21100': [12]}, carryIdx }
+  //   เดือนหลังข้อมูลยกมา = รวมจากผลงานที่นำเข้า · เดือนยกมา = ผลสะสมยกมา (ทั้งก้อน) · ก่อนนั้นและเดือนที่ยังไม่ถึง = null
+  RE.resultMonthByGroup = function (plan, allRecords, mk) {
+    plan = plan || {};
+    const months = RE.fyMonths(RE.fyOf(mk)), upto = RE.fyIndex(mk);
+    const carryIdx = plan.carryMk ? months.indexOf(plan.carryMk) : -1;
+    const out = {};
+    const blank = function () { return months.map(function (m, i) { return i > upto || i < carryIdx ? null : 0; }); };
+    RE.GROUPS.forEach(function (g) {
+      out[g.code] = blank();
+      if (carryIdx >= 0 && carryIdx <= upto) out[g.code][carryIdx] = Number((plan.carryGroups || {})[g.code]) || 0;
+    });
+    allRecords.forEach(function (r) {
+      const i = months.indexOf(r.mk);
+      if (i < 0 || i <= carryIdx || i > upto) return;
+      if (!out[r.group]) out[r.group] = blank();
+      out[r.group][i] = round2((out[r.group][i] || 0) + (Number(r.total) || 0));
+    });
+    return { groups: out, carryIdx: carryIdx };
+  };
+
+  // อ่านไฟล์ Excel "แบบฟอร์มแผนบำรุงปกติ รายปี-รายเดือน-รายสายทาง" (.xlsx)
+  // โครงไฟล์: คอลัมน์ B = รหัสงาน (แถวหัวรหัส), E–H = ราคาต่อหน่วย ค่าแรง/วัสดุ/เช่า/น้ำมัน, I = รวม,
+  //           J = "ปริมาณ"/"เงิน", K–V = ต.ค.–ก.ย. · แถว "รวมรหัส…" เป็นผลรวม (ข้าม)
+  // เงิน = ปริมาณ × ราคาต่อหน่วยรวมของรหัส (สูตรเดียวกับในไฟล์) — ถ้าแถว "เงิน" มีค่าที่ Excel คำนวณไว้แล้ว ใช้ค่านั้น
+  // คืน { fy, budget, codes: { 'รหัส': { name, months:[12], total } }, months:[12], total }
+  RE.parsePlanXlsx = async function (buf) {
+    if (!window.JSZip) throw new Error('ยังโหลดตัวอ่านไฟล์ไม่เสร็จ ลองใหม่อีกครั้ง (ตรวจสอบอินเทอร์เน็ต)');
+    let zip;
+    try { zip = await JSZip.loadAsync(buf); } catch (e) { throw new Error('เปิดไฟล์ Excel ไม่ได้ (ต้องเป็นไฟล์ .xlsx)'); }
+    const P = new DOMParser();
+    const xml = async function (p) { const f = zip.file(p); return f ? P.parseFromString(await f.async('string'), 'application/xml') : null; };
+    const kids = function (el, tag) { return Array.prototype.filter.call(el.childNodes, function (n) { return n.localName === tag; }); };
+    // แผ่นงานแรกตามลำดับใน workbook
+    const wb = await xml('xl/workbook.xml'), rels = await xml('xl/_rels/workbook.xml.rels');
+    let sheetPath = 'xl/worksheets/sheet1.xml';
+    if (wb && rels) {
+      const sh = wb.getElementsByTagNameNS('*', 'sheet')[0];
+      const rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+      Array.prototype.forEach.call(rels.getElementsByTagNameNS('*', 'Relationship'), function (r) {
+        if (r.getAttribute('Id') === rid) { const t = r.getAttribute('Target'); sheetPath = t.charAt(0) === '/' ? t.slice(1) : 'xl/' + t.replace(/^\.\//, ''); }
+      });
+    }
+    const sst = [];
+    const ss = await xml('xl/sharedStrings.xml');
+    if (ss) Array.prototype.forEach.call(ss.getElementsByTagNameNS('*', 'si'), function (si) {
+      sst.push(Array.prototype.map.call(si.getElementsByTagNameNS('*', 't'), function (t) { return t.textContent; }).join(''));
+    });
+    const sheet = await xml(sheetPath);
+    if (!sheet) throw new Error('ไม่พบแผ่นงานในไฟล์ Excel');
+    // อ่านเป็นตาราง rows[แถว][คอลัมน์] (ค่าว่าง = undefined)
+    const rows = {};
+    Array.prototype.forEach.call(sheet.getElementsByTagNameNS('*', 'c'), function (c) {
+      const m = /^([A-Z]+)(\d+)$/.exec(c.getAttribute('r') || '');
+      if (!m) return;
+      const t = c.getAttribute('t'), v = kids(c, 'v')[0];
+      let val;
+      if (t === 'inlineStr') val = Array.prototype.map.call(c.getElementsByTagNameNS('*', 't'), function (x) { return x.textContent; }).join('');
+      else if (!v || v.textContent === '') return;
+      else if (t === 's') val = sst[Number(v.textContent)];
+      else if (t === 'str' || t === 'e' || t === 'b') val = v.textContent;
+      else val = Number(v.textContent);
+      if (val === undefined || val === '') return;
+      (rows[m[2]] = rows[m[2]] || {})[m[1]] = val;
+    });
+    const nums = Object.keys(rows).map(Number).sort(function (a, b) { return a - b; });
+    const MCOL = ['K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V'];
+    const isNum = function (v) { return typeof v === 'number' && isFinite(v); };
+    const txt = function (v) { return String(v == null ? '' : v).trim(); };
+    // หาแถวหัวตารางเดือน (ต.ค. ที่คอลัมน์ K) เพื่อยืนยันว่าเป็นแบบฟอร์มนี้
+    if (!nums.some(function (r) { return txt(rows[r].K) === 'ต.ค.' && txt(rows[r].V) === 'ก.ย.'; }))
+      throw new Error('ไฟล์นี้ไม่ใช่แบบฟอร์มแผนบำรุงปกติ รายปี-รายเดือน (ไม่พบหัวตาราง ต.ค. – ก.ย.)');
+    const out = { fy: null, budget: null, codes: {}, months: new Array(12).fill(0), total: 0 };
+    const t1 = nums.length ? txt((rows[nums[0]] || {}).A) : '';
+    const fm = /ปีงบประมาณ\s*(\d{4})/.exec(t1);
+    if (fm) out.fy = Number(fm[1]);
+    nums.forEach(function (r) { if (/งบประมาณบำรุงปกติ/.test(txt(rows[r].A)) && isNum(rows[r].D)) out.budget = rows[r].D; });
+    let cur = null, price = 0;
+    nums.forEach(function (r) {
+      const row = rows[r];
+      const code = txt(row.B);
+      if (/^21\d{3}$/.test(code)) {
+        const parts = ['E', 'F', 'G', 'H'].map(function (k) { return isNum(row[k]) ? row[k] : 0; });
+        price = isNum(row.I) ? row.I : round2(parts.reduce(function (s, v) { return s + v; }, 0));
+        cur = out.codes[code] = out.codes[code] || { name: txt(row.C), months: new Array(12).fill(0), total: 0 };
+        return;
+      }
+      if (!cur || txt(row.J) !== 'ปริมาณ' || /^รวม/.test(txt(row.C))) return;
+      const money = rows[r + 1] && txt(rows[r + 1].J) === 'เงิน' ? rows[r + 1] : {};
+      MCOL.forEach(function (k, i) {
+        const v = isNum(money[k]) ? money[k] : (isNum(row[k]) ? row[k] * price : 0);
+        cur.months[i] += v;   // สะสมค่าจริงแบบ Excel แล้วปัดทีเดียวด้านล่าง
+      });
+    });
+    const codes = Object.keys(out.codes);
+    if (!codes.length) throw new Error('ไม่พบรหัสงานในไฟล์แผน');
+    codes.forEach(function (c) {
+      const o = out.codes[c];
+      o.months = o.months.map(round2);
+      o.total = round2(o.months.reduce(function (s, v) { return s + v; }, 0));
+      o.months.forEach(function (v, i) { out.months[i] = round2(out.months[i] + v); });
+    });
+    out.total = round2(out.months.reduce(function (s, v) { return s + v; }, 0));
+    return out;
   };
 
   // อ่านไฟล์รายงานแผน-ผลจากระบบของแขวง (เช่น report01.csv) → แผน/ผลสะสม ตามกลุ่มงาน (คอลัมน์ "งบประมาณบำรุงปกติ")
@@ -1027,7 +1159,7 @@
   }
 
   // กราฟความก้าวหน้าการใช้งบประมาณ — แนบรูปกราฟที่แคปจากระบบของกรม (img = photoSpec) = วางรูปเต็มกรอบโดยไม่ครอป
-  // ไม่แนบรูป = ระบบวาดกราฟเอง จาก % แผนสะสมรายเดือน (plan.planPct) และผลสะสมในระบบ (RE.budgetSeries)
+  // ไม่แนบรูป = ระบบวาดกราฟเอง จากแผนรายเดือน (plan.monthlyPlan) และผลสะสมในระบบ (RE.budgetSeries)
   // pct = { plan, result } — % แผน/ผลสะสม ที่อ่านจากรูปกราฟ (แก้เองได้)
   RE.slideBudget = function (mk, plan, cum, img, pct) {
     const els = [{ type: 'bg', src: A('frame-budget.jpg') }];
@@ -1040,7 +1172,7 @@
     } else {
       const sr = RE.budgetSeries(plan, cum, pct);
       if (sr.plan.concat(sr.result).some(function (v) { return v != null; })) budgetChartEls(els, box, sr);
-      else els.push({ type: 'rect', x: box.x, y: box.y, w: box.w, h: box.h, fill: 'F4F6FA', line: 'BBBBBB', lineW: 0.75, text: 'ยังไม่มีข้อมูลกราฟ (แท็บ ④ แผน-ผล → กรอก % แผนสะสมรายเดือน)', size: 18, color: '888888' });
+      else els.push({ type: 'rect', x: box.x, y: box.y, w: box.w, h: box.h, fill: 'F4F6FA', line: 'BBBBBB', lineW: 0.75, text: 'ยังไม่มีข้อมูลกราฟ (แท็บ ④ → ตั้งค่าแผน → นำเข้าไฟล์แผนรายปี)', size: 18, color: '888888' });
     }
     // 2 บรรทัดใต้กราฟ จัดเป็นคอลัมน์ให้ตัวเลขตรงกัน:
     //   แผนงานบำรุงปกติ   5,706,614.44  บาท   คิดเป็น   100.00 %  ของงบประมาณที่ได้รับ
@@ -1048,7 +1180,7 @@
     // ยอดเงินจากแผน-ผลตามกลุ่มงาน, % จากช่องแผนสะสม/ผลสะสม → % แผนรายเดือน (ไม่มี % ผล = คิดจากยอดเงิน)
     const num = function (v) { return v == null || v === '' || !isFinite(v) ? null : Number(v); };
     let pP = pct ? num(pct.plan) : null;
-    if (pP == null) pP = num((plan && plan.planPct || [])[cum.upto]);
+    if (pP == null) pP = RE.budgetSeries(plan, cum, null).curPlan;
     let pR = pct ? num(pct.result) : null;
     if (pR == null && cum.planTotal) pR = cum.resultTotal / cum.planTotal * 100;
     const SZ = 19.5, BLK = '000000';
