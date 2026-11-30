@@ -773,23 +773,29 @@
 
   // พื้นที่ครอปของรูป (สัดส่วน 0..1) ให้พอดีกรอบ โดยให้จุดสำคัญอยู่กลางกรอบมากที่สุด
   // ct = สัดส่วนที่ตัดทิ้งจากขอบบนของรูป (0..0.4) เช่น ตัดชื่อกราฟที่ติดมากับรูปแคป — ไม่ใส่ = ไม่ตัด
-  RE.cropRect = function (pw, ph, cellAspect, fx, fy, ct) {
+  // z = ซูม (1 = เต็มกรอบพอดี · มากกว่า 1 = ขยายเข้าไปที่จุดสำคัญ · น้อยกว่า 1 = ย่อให้เห็นรูปมากขึ้น
+  //     ต่ำสุดคือเห็นทั้งรูป ส่วนที่เหลือของกรอบเป็นสีขาว) — ผลลัพธ์ sw/sh อาจเกิน 1 และ sx/sy ติดลบได้ (= พื้นที่นอกรูป)
+  RE.ZOOM_MAX = 4;
+  RE.cropRect = function (pw, ph, cellAspect, fx, fy, ct, z) {
     const top = ct > 0 && ct < 0.5 ? ct : 0, rh = 1 - top;
     const pa = pw / (ph * rh);
     let sw = 1, sh = 1;
     if (pa > cellAspect) sw = cellAspect / pa; else sh = pa / cellAspect;
+    z = Number(z) > 0 ? Math.min(Number(z), RE.ZOOM_MAX) : 1;
+    z = Math.max(z, Math.min(sw, sh));   // ย่อได้ไม่เกิน "เห็นทั้งรูป"
+    sw /= z; sh /= z;
     const cx = fx == null ? 0.5 : fx, cy = fy == null ? 0.5 : fy;
-    const sx = Math.min(Math.max(cx - sw / 2, 0), 1 - sw);
+    const sx = sw <= 1 ? Math.min(Math.max(cx - sw / 2, 0), 1 - sw) : 0.5 - sw / 2;
     const shA = sh * rh;   // ความสูงจริงเทียบทั้งรูป
-    const sy = Math.min(Math.max(cy - shA / 2, top), 1 - shA);
+    const sy = sh <= 1 ? Math.min(Math.max(cy - shA / 2, top), 1 - shA) : top + rh / 2 - shA / 2;
     return { sx: sx, sy: sy, sw: sw, sh: shA };
   };
 
   // ครอปรูปจริงสำหรับใส่ในไฟล์ PowerPoint (ความละเอียดสูงสุดไม่เกิน ~220 จุด/นิ้วของกรอบ)
   // soft = ความกว้างขอบเบลอ (นิ้ว) — ไล่ขอบรูปเป็นสีขาวแบบ "ขอบนุ่ม" ของต้นฉบับ (พื้นหลังใต้รูปเป็นสีขาว จึงยังเป็น JPEG ได้)
-  RE.cropForSlide = async function (bytes, cellWIn, cellHIn, fx, fy, soft, ct) {
+  RE.cropForSlide = async function (bytes, cellWIn, cellHIn, fx, fy, soft, ct, z) {
     const img = await decode(bytes);
-    const c = RE.cropRect(img.width, img.height, cellWIn / cellHIn, fx, fy, ct);
+    const c = RE.cropRect(img.width, img.height, cellWIn / cellHIn, fx, fy, ct, z);
     const sw = c.sw * img.width, sh = c.sh * img.height;
     const outW = Math.round(Math.min(sw, cellWIn * 220));
     const outH = Math.round(outW * sh / sw);
@@ -797,7 +803,10 @@
     cv.width = outW; cv.height = outH;
     const g = cv.getContext('2d');
     g.imageSmoothingQuality = 'high';
-    g.drawImage(img, c.sx * img.width, c.sy * img.height, sw, sh, 0, 0, outW, outH);
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, outW, outH);   // ย่อจนเห็นทั้งรูป = ส่วนที่เหลือของกรอบเป็นสีขาว
+    const k = outW / sw;            // วาดทั้งรูปตามสเกล แล้วให้กรอบตัดส่วนเกินเอง (รองรับพื้นที่นอกรูป)
+    g.drawImage(img, -c.sx * img.width * k, -c.sy * img.height * k, img.width * k, img.height * k);
     if (img.close) img.close();
     if (soft) {
       const f = soft * outW / cellWIn;
@@ -929,7 +938,7 @@
     const area = { x: 2.583, y: 0.375, w: 17.083, h: 10.514 };
     const els = [{ type: 'bg', src: A('frame-title.jpg') }];
     // รูปปก: ขอบนุ่มตามต้นฉบับ (softEdge ~0.12 นิ้ว)
-    if (ctx.cover) els.push(Object.assign({ type: 'photo', id: ctx.cover.id, pw: ctx.cover.w, ph: ctx.cover.h, fx: ctx.cover.fx, fy: ctx.cover.fy, soft: 0.14 }, area));
+    if (ctx.cover) els.push(Object.assign({ type: 'photo', id: ctx.cover.id, pw: ctx.cover.w, ph: ctx.cover.h, fx: ctx.cover.fx, fy: ctx.cover.fy, z: ctx.cover.z, soft: 0.14 }, area));
     else els.push(Object.assign({ type: 'image', src: A('cover-default.jpg'), pw: 2400, ph: 1599, soft: 0.14 }, area));
     els.push({ type: 'image', src: ctx.logo || A('cover-logo.png'), x: 9.833, y: 2.458, w: 2.167, h: 2.167 });
     els.push({ type: 'image', src: A('cover-badge.png'), x: 8.375, y: 5.153, w: 5.5, h: 1.389 });
@@ -1015,7 +1024,7 @@
     if (!photos.length) els.push(Object.assign({ type: 'placeholder', text: 'ยังไม่มีรูป — ลากรูปมาวางได้' }, RE.PHOTO_AREA));
     lay.cells.forEach(function (c) {
       const p = photos[c.photo];
-      els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, x: c.x, y: c.y, w: c.w, h: c.h });
+      els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, x: c.x, y: c.y, w: c.w, h: c.h });
     });
 
     // กล่องค่าใช้จ่าย — ตำแหน่ง/ขนาดตัวอักษรวัดจากต้นฉบับ (รายงานเดือน มิ.ย. 69):
@@ -1121,7 +1130,7 @@
     });
     // แบนเนอร์ท้ายหน้า: ใช้รูปที่เลือกไว้ (banner = photoSpec) ไม่มี = รูปเดิมของระบบ
     const bannerArea = { x: 3.15, y: 6.55, w: 15.9, h: 3.43 };
-    if (banner) els.push(Object.assign({ type: 'photo', id: banner.id, pw: banner.w, ph: banner.h, fx: banner.fx, fy: banner.fy }, bannerArea));
+    if (banner) els.push(Object.assign({ type: 'photo', id: banner.id, pw: banner.w, ph: banner.h, fx: banner.fx, fy: banner.fy, z: banner.z }, bannerArea));
     else els.push(Object.assign({ type: 'image', src: A('plan-banner.jpg') }, bannerArea));
     return { kind: 'plan', title: 'แผน-ผล ตามรหัสงาน', els: els };
   };
@@ -1140,19 +1149,27 @@
     const i = sr.idx, n = sr.labels.length;
     const px = box.x + box.w * (PL.x + PL.w * (i + 0.5) / n);
     const py = function (v) { return box.y + box.h * (PL.y + PL.h * (1 - v / max)); };
-    const BW = 1.55, BH = 0.66;
-    const tags = [['แผน', sr.curPlan, BUD_PLAN], ['ผล', sr.curResult, BUD_RES]].filter(function (t) { return t[1] != null; })
-      .map(function (t) { return { t: t, y: py(t[1]) - BH / 2 }; });
-    if (tags.length === 2) {
-      const hi = tags[0].t[1] >= tags[1].t[1] ? tags[0] : tags[1], lo = hi === tags[0] ? tags[1] : tags[0];
-      const gap = lo.y - hi.y - BH - 0.06;
-      if (gap < 0) { hi.y += gap / 2; lo.y -= gap / 2; }
-    }
+    const BW = 1.55, BH = 0.66, GAP = 0.08;
     const top = box.y + box.h * PL.y, bot = box.y + box.h * (PL.y + PL.h);
-    const bx = i >= 2 ? px - BW - 0.2 : px + 0.2;
+    // เส้นแนวตั้งที่เดือนรายงาน + ป้ายเดือนสีดำบนแกนล่าง (แบบกราฟของระบบกรม)
+    els.push({ type: 'rect', x: px - 0.008, y: top, w: 0.016, h: bot - top + 0.05, fill: '555555' });
+    els.push({ type: 'rect', x: px - 0.5, y: bot + 0.05, w: 1.0, h: 0.32, fill: '000000', text: sr.labels[i], size: 12, bold: true, color: 'FFFFFF' });
+    const tags = [['แผน', sr.curPlan, BUD_PLAN], ['ผล', sr.curResult, BUD_RES]].filter(function (t) { return t[1] != null; })
+      .map(function (t) { return { t: t, py: py(t[1]), y: py(t[1]) - BH / 2 }; });
+    // จุดเดือนรายงานขยายใหญ่ (ขอบขาว)
+    tags.forEach(function (g) { els.push({ type: 'ellipse', x: px - 0.09, y: g.py - 0.09, w: 0.18, h: 0.18, fill: g.t[2], line: 'FFFFFF', lineW: 1.5 }); });
+    // ป้ายค่า: แผนไว้บน ผลไว้ล่างเสมอ (เหมือนต้นแบบ) — ค่าใกล้กันให้ดันแยก แล้วบีบให้อยู่ในพื้นที่กราฟโดยไม่ทับกัน
+    if (tags.length === 2) {
+      const a = tags[0], b = tags[1];   // a = แผน (บน), b = ผล (ล่าง)
+      const mid = (a.y + b.y) / 2;
+      if (b.y - a.y < BH + GAP) { a.y = mid - (BH + GAP) / 2; b.y = mid + (BH + GAP) / 2; }
+      if (b.y + BH > bot) { b.y = bot - BH; a.y = Math.min(a.y, b.y - BH - GAP); }
+      if (a.y < top) { a.y = top; b.y = Math.max(b.y, a.y + BH + GAP); }
+    } else if (tags.length === 1) tags[0].y = Math.min(Math.max(tags[0].y, top), bot - BH);
+    const bx = i >= 2 ? px - BW - 0.25 : px + 0.25;
     tags.forEach(function (g) {
-      const y = Math.min(Math.max(g.y, top), bot - BH);
-      els.push({ type: 'rect', x: bx, y: y, w: BW, h: BH, fill: 'FFFFFF', line: g.t[2], lineW: 1 });
+      const y = g.y;
+      els.push({ type: 'rect', x: bx, y: y, w: BW, h: BH, fill: 'FFFFFF', line: g.t[2], lineW: 1.25 });
       els.push({ type: 'text', x: bx, y: y + 0.03, w: BW, h: 0.26, text: sr.labels[i], size: 11, color: '333333', align: 'center', valign: 'middle', inset: 0, wrap: false });
       els.push({ type: 'text', x: bx, y: y + 0.29, w: BW, h: 0.34, runs: [{ text: g.t[0] + ' ', bold: true, color: '000000' }, { text: RE.fmt(g.t[1]), bold: true, color: '000000' }], size: 15, align: 'center', valign: 'middle', inset: 0, wrap: false });
     });
@@ -1168,7 +1185,7 @@
     if (img && img.w && img.h) {
       const ar = img.w / img.h;
       const w = ar > box.w / box.h ? box.w : box.h * ar, h = w / ar;
-      els.push({ type: 'photo', id: img.id, pw: img.w, ph: img.h, fx: 0.5, fy: 0.5, x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h });
+      els.push({ type: 'photo', id: img.id, pw: img.w, ph: img.h, fx: img.fx, fy: img.fy, z: img.z, x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h });
     } else {
       const sr = RE.budgetSeries(plan, cum, pct);
       if (sr.plan.concat(sr.result).some(function (v) { return v != null; })) budgetChartEls(els, box, sr);
@@ -1350,7 +1367,7 @@
       if (!ph.length) els.push(Object.assign({ type: 'placeholder', text: 'ยังไม่มีรูป' }, area));
       lay.cells.forEach(function (c) {
         const p = ph[c.photo];
-        els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, x: c.x, y: c.y, w: c.w, h: c.h });
+        els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, x: c.x, y: c.y, w: c.w, h: c.h });
       });
     });
     return { kind: 'problem', title: tt[0], els: els, layouts: layouts };
@@ -1428,7 +1445,7 @@
           s.addImage({ data: data, x: e.x, y: e.y, w: e.w, h: e.h });
         } else if (e.type === 'photo') {
           const bytes = await getPhotoBytes(e.id);
-          const data = await RE.cropForSlide(bytes, e.w, e.h, e.fx, e.fy, e.soft, e.ct);
+          const data = await RE.cropForSlide(bytes, e.w, e.h, e.fx, e.fy, e.soft, e.ct, e.z);
           s.addImage({ data: data, x: e.x, y: e.y, w: e.w, h: e.h });
         } else if (e.type === 'softbox') {
           s.addImage({ data: RE.softBoxPng(e.w, e.h, e.blur, e.opacity), x: e.x, y: e.y, w: e.w, h: e.h });

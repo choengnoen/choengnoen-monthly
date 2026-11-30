@@ -1319,8 +1319,17 @@
     bindBudgetBox(p);
     $('#planBannerBtn').onclick = function () { openPhotoMgr('planbanner', 'จัดการรูปแบนเนอร์ หน้าแผน-ผล', function () { return { name: '' }; }); };
     const savePct = debounce(function () { run(function () { return saveReport({ budgetPct: budgetPct() }); }); }, 700);
-    $('#budgetPctPlan').addEventListener('input', savePct);
-    $('#budgetPctResult').addEventListener('input', savePct);
+    ['#budgetPctPlan', '#budgetPctResult'].forEach(function (id) {
+      const el = $(id);
+      el.addEventListener('input', function () {
+        const auto = el.value.trim() === '';
+        el.setAttribute('data-auto', auto ? '1' : '0');
+        const tag = el.closest('.bud-tile').querySelector('.auto-tag');
+        if (tag) tag.hidden = !auto;
+        savePct();
+      });
+      el.addEventListener('blur', function () { renderPlanPreview(); });   // ว่าง = เติมค่าอัตโนมัติคืน
+    });
     renderPlanPreview();
     p.oninput = function (e) { if (!e.target.closest('[data-sub="price"]')) renderPlanPreview(); };
     $('#planSetup').onclick = function () { openPlanSetup(fy, plan, can, months); };
@@ -1404,11 +1413,34 @@
     const sr = RE.budgetSeries(plan, cum, budgetPct());
     return sr.plan.concat(sr.result).some(function (v) { return v != null; });
   }
-  // % แผน/ผลสะสมจากรูปกราฟ (เก็บในรายงานของเดือน เป็นข้อความตามที่พิมพ์) — ช่องที่กำลังแก้อยู่มาก่อนค่าที่บันทึกไว้
+  // % แผน/ผลสะสมที่พิมพ์ทับเอง/อ่านจากรูปกราฟ (เก็บในรายงานของเดือน) — ช่องที่กำลังแก้อยู่มาก่อนค่าที่บันทึกไว้
+  // ช่องที่แสดงค่าอัตโนมัติ (data-auto="1") ไม่นับเป็นค่าที่แก้เอง → คืน '' ให้ระบบคำนวณจากแผนรายเดือน/ผลในระบบ
   function budgetPct() {
     const r = rep().budgetPct || {};
-    const val = function (id, v) { return $(id) ? $(id).value.replace(/[,%\s]/g, '') : (v == null ? '' : String(v)); };
+    const val = function (id, v) {
+      const el = $(id);
+      if (!el) return v == null ? '' : String(v);
+      return el.getAttribute('data-auto') === '1' ? '' : el.value.replace(/[,%\s]/g, '');
+    };
     return { plan: val('#budgetPctPlan', r.plan), result: val('#budgetPctResult', r.result) };
+  }
+  // ค่าอัตโนมัติของช่องแผนสะสม/ผลสะสม (เดือนรายงาน) จากแผนรายเดือนและผลสะสมในระบบ
+  function budgetAutoPct(plan, cum) {
+    const sr = RE.budgetSeries(plan || {}, cum, null);
+    const f = function (v) { return v == null ? '' : RE.fmt(v).replace(/,/g, ''); };
+    return { plan: f(sr.curPlan), result: f(sr.curResult) };
+  }
+  // ช่องว่าง = กลับเป็นค่าอัตโนมัติ · พิมพ์ค่า = ค่าที่แก้เอง
+  function refreshBudgetAuto(plan, cum) {
+    const au = budgetAutoPct(plan, cum);
+    [['#budgetPctPlan', au.plan], ['#budgetPctResult', au.result]].forEach(function (x) {
+      const el = $(x[0]);
+      if (!el) return;
+      if (el.value.trim() === '') el.setAttribute('data-auto', '1');
+      if (el.getAttribute('data-auto') === '1' && document.activeElement !== el) el.value = x[1];
+      const tag = el.closest('.bud-tile').querySelector('.auto-tag');
+      if (tag) tag.hidden = el.getAttribute('data-auto') !== '1';
+    });
   }
   // ส่วนต่าง แผน-ผล คำนวณอัตโนมัติจาก % ที่อ่านได้จากรูปกราฟ (แก้ค่าเองได้) → { title, sub, cls }
   function budgetDiffInfo(planTotal) {
@@ -1506,8 +1538,15 @@
     d.monthlySource = { file: f.name, codes: Object.keys(r.codes).length, total: r.total, importedAt: FBL.nowIso(), importedBy: FBL.user.name };
     run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }, 'นำเข้าแผนรายปีแล้ว').then(renderAll);
   }
+  function pctTile(id, label, own, auto) {
+    const isAuto = own === '';
+    return '<div class="bud-tile"><label class="f">' + label + ' <span class="auto-tag"' + (isAuto ? '' : ' hidden') + '>อัตโนมัติ</span></label><div class="bud-in">' +
+      '<input type="text" inputmode="decimal" id="' + id + '" data-auto="' + (isAuto ? '1' : '0') + '" value="' + esc(isAuto ? auto : own) + '" placeholder="—" title="คำนวณอัตโนมัติจากแผนรายเดือนและผลในระบบ — พิมพ์ทับเพื่อแก้เอง ลบให้ว่าง = กลับเป็นค่าอัตโนมัติ"><i>%</i></div></div>';
+  }
   function budgetBoxHtml(cum, plan, can) {
     const has = photosOf('budget').length > 0, b = photoMgrBudgetName();
+    const r = rep().budgetPct || {}, s = function (v) { return v == null ? '' : String(v); };
+    const bp = { plan: s(r.plan), result: s(r.result) }, au = budgetAutoPct(plan, cum);
     return '<p class="small muted" style="margin:10px 0 0">' + (has ? 'แนบรูปกราฟไว้ — สไลด์ใช้รูปที่แนบ (ลบรูป = ใช้กราฟที่ระบบวาด)' : 'สไลด์ใช้กราฟที่ระบบวาดจากแผนรายเดือน — ถ้าต้องการใช้รูปกราฟจากระบบของกรมแทน กดแนบภาพรายงาน') + '</p>' +
       '<div class="bud-box" data-pdrop-budget="1">' +
       '<div class="bud-head"><button class="btn btn-pmgr" id="budPick" title="แนบรูปกราฟ (รูปใหม่จะแทนรูปเดิม) หรือลากรูปมาวางในกรอบนี้">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
@@ -1515,8 +1554,8 @@
       '</div>' +
       '<div style="height:12px"></div>' +
       '<div class="bud-tiles">' +
-      '<div class="bud-tile"><label class="f">แผนสะสม</label><div class="bud-in"><input type="text" inputmode="decimal" id="budgetPctPlan" value="' + esc(budgetPct().plan) + '" placeholder="—"><i>%</i></div></div>' +
-      '<div class="bud-tile"><label class="f">ผลสะสม</label><div class="bud-in"><input type="text" inputmode="decimal" id="budgetPctResult" value="' + esc(budgetPct().result) + '" placeholder="—"><i>%</i></div></div>' +
+      pctTile('budgetPctPlan', 'แผนสะสม', bp.plan, au.plan) +
+      pctTile('budgetPctResult', 'ผลสะสม', bp.result, au.result) +
       '<div class="bud-tile bud-tile-diff"><label class="f">ส่วนต่าง แผน-ผล</label><div id="budDiff">' + budgetDiffHtml(cum && cum.planTotal) + '</div></div>' +
       '</div>' +
       '</div>';
@@ -1554,7 +1593,13 @@
       t.remove();
       if (!v) { toast('อ่านตัวเลข % แผน/ผล จากรูปไม่ได้ — พิมพ์ในช่องแผนสะสม/ผลสะสมเองได้', 'err', 7000); return; }
       const pv = { plan: RE.fmt(v.plan).replace(/,/g, ''), result: RE.fmt(v.result).replace(/,/g, '') };
-      if ($('#budgetPctPlan')) { $('#budgetPctPlan').value = pv.plan; $('#budgetPctResult').value = pv.result; renderPlanPreview(); }
+      if ($('#budgetPctPlan')) {
+        [['#budgetPctPlan', pv.plan], ['#budgetPctResult', pv.result]].forEach(function (x) {
+          const el = $(x[0]); el.value = x[1]; el.setAttribute('data-auto', '0');
+          const tag = el.closest('.bud-tile').querySelector('.auto-tag'); if (tag) tag.hidden = true;
+        });
+        renderPlanPreview();
+      }
       return saveReport({ budgetPct: pv }).then(function () {
         toast('อ่านได้: แผน ' + RE.fmt(v.plan) + '% · ผล ' + RE.fmt(v.result) + '% · ' + budgetDiffInfo(0).title + ' — ตรวจเทียบกับรูปอีกครั้ง', 'ok', 8000);
       });
@@ -1576,6 +1621,7 @@
     if ($('#planPrev2')) $('#planPrev2').innerHTML = slideHtml(RE.slideBudget(S.mk, plan, cum, budgetImg(), budgetPct()));
     if ($('#budDiff')) $('#budDiff').innerHTML = budgetDiffHtml(cum.planTotal);
     if ($('#planMatrix')) $('#planMatrix').innerHTML = planMatrixHtml(plan, cum);
+    refreshBudgetAuto(plan, cum);
   }
 
   /* ======================================================================
