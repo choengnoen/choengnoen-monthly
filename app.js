@@ -1484,7 +1484,7 @@
       const pv = pm ? pm[g.code] || new Array(12).fill(0) : null;
       const rv = rm.groups[g.code] || new Array(12).fill(null);
       const pSum = pv ? pv.reduce(function (s, v) { return s + v; }, 0) : Number((plan.groups || {})[g.code]) || 0;
-      h += '<tr class="p"><td rowspan="2"><span class="pill" style="background:#' + g.color + ';color:#fff">' + g.code + '</span> ' + esc(g.name) + '</td><td class="k">แผน</td>' +
+      h += '<tr class="p"><td rowspan="2" class="gname"><span class="pill" style="background:#' + g.color + ';color:#fff">' + g.code + '</span><span class="gn">' + esc(g.name) + '</span></td><td class="k">แผน</td>' +
         cum.months.map(function (m, i) { return '<td' + cc(i) + '>' + (pv ? money(pv[i]) : '') + '</td>'; }).join('') + '<td><b>' + RE.fmt(pSum) + '</b></td></tr>';
       h += '<tr class="r"><td class="k">ผล</td>' + cum.months.map(function (m, i) {
         const v = rv[i];
