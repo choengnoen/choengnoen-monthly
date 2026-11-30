@@ -370,13 +370,18 @@
     '21422': 'งานบำรุงรักษา ราวกันอันตรายฯ',
     '21660': 'งานบริหารอำนวยการฯ'
   };
-  // unitOfRec(record) → หน่วยนับของไฟล์นั้น (ไฟล์ในรหัสงานเดียวกันหน่วยต่างกันได้)
+  // ตัดวงเล็บชื่ออังกฤษท้ายชื่องาน เช่น "งานตัดหญ้า (Grass Cutting)" → "งานตัดหญ้า" (วงเล็บภาษาไทยคงไว้)
+  RE.thaiName = function (name) {
+    const s = String(name || '').trim();
+    return s.replace(/\s*\([^()฀-๿]*[a-z]{2}[^()฀-๿]*\)$/, '') || s;
+  };
+  // unitOfRec(record) →หน่วยนับของไฟล์นั้น (ไฟล์ในรหัสงานเดียวกันหน่วยต่างกันได้)
   //   ส่งมา = ได้ qtyParts (ปริมาณ/ค่าใช้จ่าย/Unit Cost แยกตามหน่วย) + sameUnit, สายทางแยกบรรทัดตามหน่วย
   //   หลายหน่วย = บวกปริมาณข้ามหน่วยไม่ได้ → qty / unitCost / perDay เป็น 0 (แสดง "-")
   RE.aggregate = function (records, unitOfRec) {
     const by = {};
     records.forEach(function (r) {
-      const a = by[r.code] = by[r.code] || { code: r.code, name: RE.SHORT_NAMES[r.code] || r.name, group: r.group, qty: 0, days: 0, mat: 0, lab: 0, rent: 0, fuel: 0, total: 0, count: 0, lineMap: {}, partMap: {}, records: [] };
+      const a = by[r.code] = by[r.code] || { code: r.code, name: RE.SHORT_NAMES[r.code] || RE.thaiName(r.name), group: r.group, qty: 0, days: 0, mat: 0, lab: 0, rent: 0, fuel: 0, total: 0, count: 0, lineMap: {}, partMap: {}, records: [] };
       const u = unitOfRec ? unitOfRec(r) : '';
       a.qty += r.qty; a.days += r.days; a.mat += r.mat; a.lab += r.lab; a.rent += r.rent; a.fuel += r.fuel; a.total += r.total; a.count++;
       a.records.push(r);
@@ -417,7 +422,7 @@
     try {
       if (window.CNMaster && CNMaster.findWorkCode) {
         const wc = CNMaster.findWorkCode(gcode);
-        if (wc && wc.name) return String(wc.name).trim();
+        if (wc && wc.name) return RE.thaiName(wc.name);
       }
     } catch (e) { /* ใช้ชื่อสำรอง */ }
     const g = RE.GROUPS.find(function (x) { return x.code === gcode; });
