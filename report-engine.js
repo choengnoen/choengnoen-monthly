@@ -1357,10 +1357,24 @@
     const n = pts.length, X0 = 2.65, W = 16.8, gap = 0.35;
     const cw = (W - gap * (n - 1)) / n;
     const layouts = [];
+    // ข้อความใต้หัวเรื่องยาวหลายบรรทัด: ลดขนาดตัวอักษรก่อน ถ้ายังไม่พอให้ขยายกล่องลงมาและย่อพื้นที่รูปแทน
+    // (เดิมกล่องสูงคงที่ 1.3 นิ้ว ข้อความยาวจึงล้นจนบรรทัดแรก/ท้ายถูกตัด และทับหัวเรื่องกับรูป)
+    const CAP_Y = 1.75, CAP_H = 1.5, PHOTO_BOTTOM = 10.2, LH = 1.2 * 1.2;
+    const capLines = function (text, size) {
+      return String(text || '').split('\n').reduce(function (s, line) {
+        return s + Math.max(1, Math.ceil(textWidthIn(line, size) * 1.08 / (cw - 0.1)));
+      }, 0);
+    };
+    let capSize = n === 1 ? 18 : 16, capH = CAP_H;
+    const MIN_SIZE = 12;
+    const needH = function (size) { return pts.reduce(function (m, p) { return Math.max(m, capLines(p.caption, size) * size / 72 * LH + 0.1); }, 0); };
+    while (capSize > MIN_SIZE && needH(capSize) > CAP_H) capSize--;
+    capH = Math.min(4.5, Math.max(CAP_H, needH(capSize)));
+    const photoY = CAP_Y + capH + 0.15;
     pts.forEach(function (pt, i) {
       const x = X0 + i * (cw + gap);
-      els.push({ type: 'text', x: x, y: 1.95, w: cw, h: 1.3, text: pt.caption || '', size: n === 1 ? 18 : 16, bold: true, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 });
-      const area = { x: x, y: 3.45, w: cw, h: 6.75 };
+      els.push({ type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: true, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 });
+      const area = { x: x, y: photoY, w: cw, h: PHOTO_BOTTOM - photoY };
       const ph = (photosByPoint[i] || []);
       const lay = RE.layout(ph, area, 0.1, choices ? choices[i] : null);
       layouts.push(lay);
