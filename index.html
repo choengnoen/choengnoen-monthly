@@ -350,22 +350,6 @@ table.tbl-rec .c-del{text-align:center;padding-left:4px;padding-right:8px}
 [data-tbl] table.tbl-rec tfoot tr.tot td{padding:11px 8px}
 [data-tbl] table.tbl-rec tfoot tr.tot td.c-total.num{font-size:15px;padding-right:12px}
 @media(max-width:900px){table.tbl-rec{min-width:820px}}
-/* แบบ "p" — ให้เหมือนตารางอื่นในระบบ (แผน-ผล, แผน-ผลรายเดือน, ราคาต่อหน่วย): หัวตารางฟ้าอ่อน ตัวกรมท่า
-   แถวขาวมีเส้นคั่นบาง ไม่มีกรอบนอก/แถบสลับสี/ช่องรวมสีพิเศษ แถวรวมเป็นตัวหนาพื้นเทาอ่อน */
-[data-tbl="p"] .tbl-wrap:has(.tbl-sum){border:0;border-radius:0;box-shadow:none;background:transparent}
-[data-tbl="p"] table.tbl-sum{font-size:14px}
-[data-tbl="p"] table.tbl-sum thead th,[data-tbl="p"] table.tbl-sum thead th.c-total{background:var(--navy-100);color:var(--navy-900);font-size:14px;font-weight:700;padding:8px 10px;border-bottom:0;box-shadow:none;letter-spacing:0;vertical-align:middle}
-[data-tbl="p"] table.tbl-sum th:first-child,[data-tbl="p"] table.tbl-sum td:first-child{padding-left:10px}
-[data-tbl="p"] table.tbl-sum th:last-child,[data-tbl="p"] table.tbl-sum td:last-child{padding-right:10px}
-[data-tbl="p"] table.tbl-sum td{padding:8px 10px;border-bottom:1px solid var(--line)}
-[data-tbl="p"] table.tbl-sum tbody tr:nth-child(n) td,[data-tbl="p"] table.tbl-sum tbody tr:nth-child(n) td.c-total{background:#fff;box-shadow:none}
-[data-tbl="p"] table.tbl-sum tbody tr:hover td,[data-tbl="p"] table.tbl-sum tbody tr:hover td.c-total{background:#f6faff}
-[data-tbl="p"] table.tbl-sum tbody tr:last-child td{border-bottom:1px solid var(--line)}
-[data-tbl="p"] table.tbl-sum td.num{color:var(--ink)}
-[data-tbl="p"] table.tbl-sum td.zero{color:#b8c1cc}
-[data-tbl="p"] table.tbl-sum tbody tr:nth-child(n) td.c-total{font-size:14px;color:var(--navy-900);font-weight:700}
-[data-tbl="p"] table.tbl-sum .c-code b,[data-tbl="p"] table.tbl-rec .code-tag{background:var(--navy-100);color:var(--navy-800)}
-[data-tbl="p"] table.tbl-sum tfoot tr.tot td,[data-tbl="p"] table.tbl-sum tfoot tr.tot td.c-total.num{background:#f7f9fb;color:var(--navy-900);border:0;border-bottom:1px solid var(--line);padding:10px 10px;font-size:14px;font-weight:700;box-shadow:none}
 .code-tag{display:inline-block;background:var(--navy-100);color:var(--navy-800);font-family:'Kanit','Sarabun',sans-serif;font-weight:600;font-size:12.5px;letter-spacing:.3px;padding:1px 9px;border-radius:999px;margin-right:2px}
 .card-head .small.muted{margin-left:auto}
 .rec-head{font-size:16px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
@@ -563,6 +547,27 @@ details.prev .grid2{grid-template-columns:repeat(auto-fill,minmax(260px,320px));
 .check li{margin:4px 0}
 @media (max-width:900px){.work,.grid2{grid-template-columns:1fr}}
 @media (max-width:640px){main{padding:12px}.card{padding:14px}nav.tabs{top:auto;position:static}}
+/* ===== ตารางอื่นทั้งหมด: รูปแบบเดียวกับตาราง "สรุปตามรหัสงาน" (แบบ c) =====
+   หัวตารางฟ้าเข้มตัวขาว ขอบล่างทอง · แถวสลับสีฟ้าอ่อน · กรอบมน · แถวรวมพื้นฟ้าอ่อนมีเส้นหนาคั่นด้านบน
+   (วางท้ายสุดเพื่อให้ทับสีหัวตารางเดิมของแต่ละหน้า) */
+.tbl-wrap:has(> table.tbl:not(.tbl-sum)){border:1px solid #cfd9e5;border-radius:14px;background:#fff;box-shadow:0 2px 10px rgba(10,37,64,.07)}
+table.tbl:not(.tbl-sum){font-size:13.5px}
+table.tbl:not(.tbl-sum) th{background:#1c4b73;color:#fff;font-size:12.5px;font-weight:700;letter-spacing:0;padding:11px 10px;border-bottom:3px solid var(--gold);vertical-align:middle}
+table.tbl:not(.tbl-sum) td{border-bottom:1px solid #e9eef4}
+table.tbl:not(.tbl-sum,.tbl-mx) tr:nth-child(even) td{background:#eef5fc}
+table.tbl:not(.tbl-sum) tr:not(.tot):not(.up-group):hover td{background:#dcebfa}
+table.tbl:not(.tbl-sum) tr.tot td{background:#e3eefa;color:var(--navy-900);font-weight:700}
+table.tbl:not(.tbl-sum) tr:not(.tot) + tr.tot td{border-top:3px solid #1c4b73}
+table.tbl:not(.tbl-sum) tr.bad td{background:#fff3f0}
+.tbl-wrap table.tbl:not(.tbl-sum) tr:last-child td{border-bottom:0}
+table.tbl-plan td{vertical-align:middle}
+/* ราคาต่อหน่วย: แถวหัวกลุ่มงานเป็นแถบฟ้า ตัวกรมท่า */
+table.tbl-price tr.up-group:nth-child(n) td{background:#d3e4f6;color:#123a5e;border-top:0}
+/* แผน-ผลรายเดือน: แถวแผน/ผลของกลุ่มเดียวกันไม่มีเส้นคั่น · คอลัมน์เดือนรายงานเด่นแบบช่อง "รวม" ของตารางสรุป */
+table.tbl-mx tr.p td{border-bottom:0}
+table.tbl-mx th.cur{background:#123a5e;color:var(--gold)}
+table.tbl-mx td.cur{background:#d3e4f6}
+table.tbl-mx tr.tot td.cur{background:#bcd6ef}
 </style>
 <script src="emoji-img.js" defer></script>
 <script src="modal-standard.js" defer></script><script src="req-star.js" defer></script>
