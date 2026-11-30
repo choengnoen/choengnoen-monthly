@@ -1064,17 +1064,15 @@
     return base;
   }
   /* ---------- แท็บย่อย "ราคาต่อหน่วย" (ราคาต่อหน่วยของแขวง รายปีงบ) ---------- */
-  // อ่านตาราง → { prices, bad: [ข้อความแถวที่ยังไม่ครบ/ซ้ำ] } · แถวว่างทั้งแถวข้ามไป
+  // รหัสงานและหน่วยมาจากฐานข้อมูลกลาง (แก้ที่หน้านี้ไม่ได้) — กรอกได้เฉพาะราคา
+  // อ่านตาราง → { prices, bad: [ข้อความแถวที่ราคาไม่ถูกต้อง] } · ช่องราคาว่าง = ไม่มีราคา
   function readUnitPrices() {
     const out = { prices: {}, bad: [] };
-    $$('#upBody tr').forEach(function (tr, i) {
-      const v = ['code', 'unit', 'price'].map(function (k) { return $('[data-up="' + k + '"]', tr).value.trim(); });
-      if (!v.join('')) return;
-      const code = v[0], unit = v[1].replace(/\s/g, ''), price = numIn(v[2]);
-      const key = code + (unit ? '|' + unit : '');
-      if (!/^\d{5}$/.test(code) || !(price > 0)) out.bad.push('แถวที่ ' + (i + 1) + ' กรอกรหัสงาน 5 หลักและราคาให้ครบ');
-      else if (out.prices[key]) out.bad.push('แถวที่ ' + (i + 1) + ' ซ้ำ: ' + code + ' ' + unit);
-      else out.prices[key] = price;
+    $$('#upBody tr[data-key]').forEach(function (tr) {
+      const v = $('[data-price]', tr).value.trim(), key = tr.getAttribute('data-key');
+      if (!v) return;
+      const price = numIn(v);
+      if (price > 0) out.prices[key] = price; else out.bad.push('ราคาของ ' + key.replace('|', ' ') + ' ไม่ถูกต้อง');
     });
     return out;
   }
@@ -1084,50 +1082,71 @@
     if (bad.length) toast('ราคาต่อหน่วย: ' + bad.slice(0, 3).join(' · '), 'err', 7000);
     return !bad.length;
   }
-  function workName(code) {
-    try { const wc = window.CNMaster && CNMaster.findWorkCode && CNMaster.findWorkCode(code); if (wc && wc.name) return String(wc.name).trim(); } catch (e) { /* ใช้ชื่อสำรอง */ }
-    const r = S.records.find(function (x) { return x.code === code; });
-    return RE.SHORT_NAMES[code] || (r ? r.name : '');
-  }
-  function unitPriceRow(code, unit, price, can) {
-    const dis = can ? '' : ' disabled';
-    return '<tr><td><input type="text" inputmode="numeric" maxlength="5" data-up="code" aria-label="รหัสงาน" value="' + esc(code) + '"' + dis + '></td>' +
-      '<td class="up-name">' + esc(workName(code)) + '</td>' +
-      '<td><input type="text" data-up="unit" aria-label="หน่วย" value="' + esc(unit) + '"' + dis + '></td>' +
-      '<td><input type="text" inputmode="decimal" class="num" data-up="price" aria-label="ราคาต่อหน่วย" value="' + esc(fmtIn(price)) + '"' + dis + '></td>' +
-      '<td class="up-del">' + (can ? '<button type="button" class="btn-trash" data-updel title="ลบแถวนี้" aria-label="ลบแถวนี้">✕</button>' : '') + '</td></tr>';
+  // แถวของตาราง: ทุกรหัสงานที่มีหน่วยนับในฐานข้อมูลกลาง (1 แถวต่อ 1 หน่วย) แม้ยังไม่มีราคา
+  // ราคาที่บันทึกไว้แต่ไม่ตรงกับฐานข้อมูลกลาง แสดงท้ายตาราง (ลบช่องราคาแล้วบันทึก = เอาออก) ไม่ให้หายเงียบ ๆ
+  function unitPriceList(prices) {
+    let codes = [];
+    try { if (window.CNMaster && CNMaster.workCodes) codes = CNMaster.workCodes(); } catch (e) { /* อ่านฐานกลางไม่ได้ */ }
+    const used = {}, rows = [];
+    codes.slice().sort(function (a, b) { return String(a.code).localeCompare(String(b.code)); }).forEach(function (w) {
+      (w.units || []).forEach(function (u) {
+        const key = w.code + '|' + String(u).replace(/\s/g, '');
+        used[key] = true;
+        rows.push({ key: key, code: String(w.code), unit: u, name: String(w.name || '').trim() });
+      });
+    });
+    const extra = Object.keys(prices || {}).filter(function (k) { return !used[k]; }).sort().map(function (k) {
+      const p = k.split('|');
+      return { key: k, code: p[0], unit: p[1] || '', name: '', extra: true };
+    });
+    return { rows: rows, extra: extra, hasMaster: rows.length > 0 };
   }
   function unitPriceRows(prices, can) {
-    return Object.keys(prices || {}).sort().map(function (k) { const p = k.split('|'); return unitPriceRow(p[0], p[1] || '', prices[k], can); }).join('');
+    const list = unitPriceList(prices);
+    let group = '';
+    const row = function (r) {
+      return '<tr data-key="' + esc(r.key) + '"><td class="c-code"><span class="code-tag">' + esc(r.code) + '</span></td>' +
+        '<td class="up-name">' + (r.extra && list.hasMaster ? '<span class="pill warn">ไม่ตรงกับฐานข้อมูลกลาง</span>' : esc(r.name)) + '</td>' +
+        '<td class="c-unit">' + esc(r.unit) + '</td>' +
+        '<td><input type="text" inputmode="decimal" class="num" data-price aria-label="ราคาต่อหน่วย ' + esc(r.code + ' ' + r.unit) + '" placeholder="—" value="' + esc(fmtIn((prices || {})[r.key])) + '"' + (can ? '' : ' disabled') + '></td></tr>';
+    };
+    return list.rows.map(function (r) {
+      const g = RE.groupOf(r.code);
+      const head = g !== group ? '<tr class="up-group"><td colspan="4">' + esc(g + ' ' + RE.groupName(g)) + '</td></tr>' : '';
+      group = g;
+      return head + row(r);
+    }).join('') + list.extra.map(row).join('');
   }
   function unitPriceCard(fy, plan, can) {
+    const hasMaster = unitPriceList({}).hasMaster;
     return '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>ราคาต่อหน่วยของแขวง ปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
       (can ? '<button type="button" class="btn" id="upPaste">วางหลายรายการ</button><button type="button" class="btn btn-primary" id="savePrices">บันทึกราคา</button>' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') + '</div>' +
-      '<div class="tbl-wrap"><table class="tbl tbl-price"><thead><tr><th class="c-code">รหัสงาน</th><th>ชื่องาน</th><th class="c-unit">หน่วย</th><th class="c-price">บาท / หน่วย</th><th class="c-del"></th></tr></thead>' +
-      '<tbody id="upBody">' + unitPriceRows(plan.unitPrices, can) + '</tbody></table></div>' +
-      (can ? '<div style="margin-top:12px"><button type="button" class="btn" id="upAdd">+ เพิ่มรายการ</button></div>' : '') + '</div>';
+      (hasMaster ? '' : '<p><span class="pill warn">ยังอ่านรหัสงานจากฐานข้อมูลกลางไม่ได้</span></p>') +
+      '<div class="tbl-wrap"><table class="tbl tbl-price"><thead><tr><th class="c-code">รหัสงาน</th><th>ชื่องาน</th><th class="c-unit">หน่วย</th><th class="c-price">บาท / หน่วย</th></tr></thead>' +
+      '<tbody id="upBody">' + unitPriceRows(plan.unitPrices, can) + '</tbody></table></div></div>';
   }
   function bindUnitPrices() {
-    const body = $('#upBody');
-    body.oninput = function (e) {
-      if (e.target.getAttribute('data-up') === 'code') $('.up-name', e.target.closest('tr')).textContent = workName(e.target.value.trim());
-    };
-    body.onclick = function (e) { const b = e.target.closest('[data-updel]'); if (b) b.closest('tr').remove(); };
-    if ($('#upAdd')) $('#upAdd').onclick = function () {
-      body.insertAdjacentHTML('beforeend', unitPriceRow('', '', '', true));
-      $('[data-up="code"]', body.lastElementChild).focus();
-    };
-    if ($('#upPaste')) $('#upPaste').onclick = async function () {
-      const cur = readUnitPrices().prices;
-      const text = Object.keys(cur).sort().map(function (k) { return k.replace('|', ' ') + ' ' + RE.fmt(cur[k]); }).join('\n');
+    if (!$('#upPaste')) return;
+    // วางหลายรายการ: ใส่ราคาลงแถวที่ตรงรหัส+หน่วย แถวอื่นคงเดิม
+    $('#upPaste').onclick = async function () {
       const v = await modal({ title: 'วางหลายรายการ', wide: true, ok: 'ใส่ในตาราง',
-        html: '<label class="f" for="upText">บรรทัดละ: รหัสงาน หน่วย ราคา</label><textarea id="upText" rows="14">' + esc(text) + '</textarea>',
+        html: '<label class="f" for="upText">บรรทัดละ: รหัสงาน หน่วย ราคา</label><textarea id="upText" rows="14" placeholder="21114 ตร.ม. 1,258.58"></textarea>',
         read: function (bg) { return { text: $('#upText', bg).value }; } });
       if (!v) return;
       const r = RE.parseUnitPrices(v.text);
       if (r.bad.length) { toast('อ่านไม่ได้: ' + r.bad.slice(0, 3).join(' · '), 'err', 7000); return; }
-      body.innerHTML = unitPriceRows(r.prices, true);
-      toast('ใส่ในตารางแล้ว ' + Object.keys(r.prices).length + ' รายการ — กด "บันทึกราคา"', 'ok', 6000);
+      const trs = $$('#upBody tr[data-key]'), missed = [];
+      let n = 0;
+      Object.keys(r.prices).forEach(function (k) {
+        let hit = trs.filter(function (tr) { return tr.getAttribute('data-key') === k; });
+        // ไม่ระบุหน่วย: ใส่ได้เมื่อรหัสนั้นมีหน่วยเดียว
+        if (!hit.length && k.indexOf('|') < 0) hit = trs.filter(function (tr) { return tr.getAttribute('data-key').split('|')[0] === k; });
+        if (hit.length !== 1) { missed.push(k.replace('|', ' ')); return; }
+        $('[data-price]', hit[0]).value = fmtIn(r.prices[k]);
+        n++;
+      });
+      if (missed.length) toast('ไม่ได้ใส่ ' + missed.length + ' รายการ (ไม่ตรงรหัส/หน่วย): ' + missed.slice(0, 4).join(' · '), 'err', 9000);
+      if (n) toast('ใส่ในตารางแล้ว ' + n + ' รายการ — กด "บันทึกราคา"', 'ok', 6000);
     };
   }
   function numIn(v) { const n = Number(String(v).replace(/,/g, '')); return isFinite(n) ? n : 0; }
