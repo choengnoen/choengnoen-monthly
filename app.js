@@ -1171,16 +1171,17 @@
     const months = RE.fyMonths(fy);
     const carryIdx = plan.carryMk ? RE.fyIndex(plan.carryMk) : -1;
     const cum = RE.cumulative(plan, S.records, S.mk);
-    const sub = S.planSub === 'price' || S.planSub === 'setup' ? S.planSub : 'plan';
+    // แท็บย่อย: แผน-ผล (หน้าหลัก: แผนและผลตามกลุ่มงาน + ตัวอย่างสไลด์) · แผน-ผลรายเดือน (ตารางกลุ่มงาน × 12 เดือน) · ราคาต่อหน่วย
+    const sub = S.planSub === 'price' || S.planSub === 'monthly' ? S.planSub : 'plan';
     const subBtn = function (k, t) { return '<button type="button" data-subtab="' + k + '"' + (sub === k ? ' class="on"' : '') + ' aria-pressed="' + (sub === k) + '">' + t + '</button>'; };
-    let h = '<div class="seg plan-sub">' + subBtn('plan', 'แผน-ผล') + subBtn('setup', 'ตั้งค่าแผน') + subBtn('price', 'ราคาต่อหน่วย') + '</div>' +
-      '<div data-sub="plan"' + (sub === 'plan' ? '' : ' class="hidden"') + '>' +
+    let h = '<div class="seg plan-sub">' + subBtn('plan', 'แผน-ผล') + subBtn('monthly', 'แผน-ผลรายเดือน') + subBtn('price', 'ราคาต่อหน่วย') + '</div>' +
+      '<div data-sub="monthly"' + (sub === 'monthly' ? '' : ' class="hidden"') + '>' +
       // แบบ D: ตารางแผน-ผลรายเดือนตามกลุ่มงาน (อ่านอย่างเดียว) — วาดใน renderPlanPreview
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>แผน-ผลรายเดือน ตามกลุ่มงาน ปีงบ ' + fy + '</h2><div class="sp"></div><span class="muted small">หน่วย: บาท · ช่องส้ม = เดือนที่ทำรายงาน</span></div>' +
       '<div id="planMatrix"></div></div>' +
       '</div>' +
-      '<div data-sub="setup"' + (sub === 'setup' ? '' : ' class="hidden"') + '>' +
-      '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>ตั้งค่าแผนปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
+      '<div data-sub="plan"' + (sub === 'plan' ? '' : ' class="hidden"') + '>' +
+      '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>แผนงบประมาณบำรุงปกติ ปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
       (can ? '<button class="btn btn-primary" id="savePlan">บันทึกแผน</button>' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') + '</div>' +
       planImportHtml(plan, can) +
       '<div><h3 style="margin-bottom:8px">แผนและผลตามกลุ่มงาน</h3><div class="tbl-wrap"><table class="tbl tbl-plan"><colgroup><col class="c1"><col><col><col></colgroup><tr><th>กลุ่มงาน</th><th class="num">แผน (บาท)</th><th class="num">ผลสะสมยกมา</th><th class="num">ผลสะสม ณ ' + esc(RE.mkShort(S.mk)) + '</th></tr>';
@@ -1193,8 +1194,6 @@
     h += '<tr class="tot"><td>รวม</td><td class="num" id="planTot">' + RE.fmt(cum.planTotal) + '</td><td></td><td class="num"><span class="res-box" id="resTot">' + RE.fmt(cum.resultTotal) + '</span></td></tr></table></div>' +
       '<div style="margin-top:14px"><label class="f">ข้อมูลก่อนเริ่มใช้ระบบนี้: มีผลสะสมจากระบบแขวงถึงเดือน</label><select id="carryMk" class="carry-sel"' + dis + '><option value="">ไม่มี — เริ่มใช้ระบบตั้งแต่ ต.ค. (ต้นปีงบ)</option>' +
       months.map(function (m) { return '<option value="' + m + '"' + (m === plan.carryMk ? ' selected' : '') + '>' + RE.mkLabel(m) + '</option>'; }).join('') + '</select></div></div></div>' +
-      '</div>' +
-      '<div data-sub="plan"' + (sub === 'plan' ? '' : ' class="hidden"') + '>' +
       // ตัวอย่าง 3 หน้าเรียงบนลงล่าง (ตามลำดับในไฟล์ PowerPoint) — ภาพใหญ่ ตรวจง่าย
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 1: สรุปผลงานบำรุงปกติ ประจำเดือน</h3><div id="planPrev0"></div></div>' +
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 2: แผน-ผล ตามรหัสงาน</h3><div id="planPrev1"></div>' +
@@ -1288,7 +1287,7 @@
     const fy = RE.fyOf(S.mk), pl = readPlanForm(fy);
     const sr = RE.budgetSeries(pl, RE.cumulative(pl, S.records, S.mk), budgetPct());
     const a = sr.curPlan == null ? NaN : sr.curPlan, b = sr.curResult == null ? NaN : sr.curResult;
-    if (!isFinite(a) || !isFinite(b)) return { title: 'ยังไม่มี % แผนของเดือนนี้', sub: 'นำเข้าไฟล์แผนรายปี (ตั้งค่าแผน) หรือแนบรูปกราฟให้ระบบอ่านค่า', cls: '' };
+    if (!isFinite(a) || !isFinite(b)) return { title: 'ยังไม่มี % แผนของเดือนนี้', sub: 'นำเข้าไฟล์แผนรายปี (แท็บย่อย แผน-ผล) หรือแนบรูปกราฟให้ระบบอ่านค่า', cls: '' };
     const d = Math.round((b - a) * 100) / 100;
     if (d === 0) return { title: 'ผลเท่ากับแผน', sub: '', cls: 'eq' };
     return { title: 'ผล' + (d > 0 ? 'มากกว่า' : 'น้อยกว่า') + 'แผน ' + RE.fmt(Math.abs(d)) + ' %', sub: '', cls: d > 0 ? 'up' : 'down' };
@@ -1298,7 +1297,7 @@
     return '<div class="bud-diff ' + i.cls + '"><b>' + esc(i.title) + '</b>' + (i.sub ? '<span>' + esc(i.sub) + '</span>' : '') + '</div>';
   }
   // ช่องแนบรูปกราฟความก้าวหน้า (ปุ่ม "แนบภาพรายงาน" แบบเดียวกับหน้า 2 + ค่าที่อ่านได้ + ส่วนต่างอัตโนมัติ)
-  // ช่องนำเข้าไฟล์แผนรายปี (แท็บย่อย "ตั้งค่าแผน")
+  // ช่องนำเข้าไฟล์แผนรายปี (แท็บย่อย "แผน-ผล")
   function planImportHtml(plan, can) {
     const src = plan.monthlySource;
     return '<div class="plan-imp">' +
@@ -1316,7 +1315,7 @@
     const cc = function (i, extra) { const c = (i === up ? 'cur ' : '') + (i > up ? 'fut ' : '') + (extra || ''); return c ? ' class="' + c.trim() + '"' : ''; };
     const money = function (v) { return v == null ? '—' : v ? RE.fmt(v) : '-'; };
     let h = '';
-    if (!pm) h += '<p class="pill warn" style="display:inline-block;margin-bottom:10px">ยังไม่ได้นำเข้าไฟล์แผนรายปี — แถวแผนรายเดือนจะว่าง (นำเข้าที่แท็บย่อย "ตั้งค่าแผน")</p>';
+    if (!pm) h += '<p class="pill warn" style="display:inline-block;margin-bottom:10px">ยังไม่ได้นำเข้าไฟล์แผนรายปี — แถวแผนรายเดือนจะว่าง (นำเข้าที่แท็บย่อย "แผน-ผล")</p>';
     h += '<div class="tbl-wrap"><table class="tbl tbl-mx"><tr><th>กลุ่มงาน</th><th></th>' +
       cum.months.map(function (m, i) { return '<th' + cc(i) + '>' + esc(RE.mkShort(m)) + '</th>'; }).join('') + '<th>รวมทั้งปี</th></tr>';
     const resTot = new Array(12).fill(null);
@@ -1346,7 +1345,7 @@
     // แผนรายเดือนรวมไม่ตรงกับแผนรายกลุ่มที่บันทึกไว้
     if (pm) {
       const diff = RE.GROUPS.filter(function (g) { return Math.abs(pm[g.code].reduce(function (s, v) { return s + v; }, 0) - (Number((plan.groups || {})[g.code]) || 0)) > 1; });
-      if (diff.length) h += '<p class="small" style="color:#B03A2E;margin:4px 0 0">⚠ แผนรายเดือนรวมทั้งปีไม่ตรงกับแผนรายกลุ่มในตั้งค่าแผน: ' + diff.map(function (g) { return g.code; }).join(', ') + '</p>';
+      if (diff.length) h += '<p class="small" style="color:#B03A2E;margin:4px 0 0">⚠ แผนรายเดือนรวมทั้งปีไม่ตรงกับแผนรายกลุ่มในแท็บย่อย แผน-ผล: ' + diff.map(function (g) { return g.code; }).join(', ') + '</p>';
     }
     return h;
   }
@@ -1496,9 +1495,9 @@
       (function () {
         if (budgetImg()) return ck(true, 'กราฟความก้าวหน้า: ใช้รูปที่แนบไว้');
         const c = RE.cumulative(plan || {}, S.records, S.mk);
-        if (!budgetChartOk(plan, c)) return ck(false, 'ยังไม่มีข้อมูลกราฟความก้าวหน้า — ข้ามสไลด์นี้ (นำเข้าไฟล์แผนรายปีที่แท็บ ④ → ตั้งค่าแผน)', true);
+        if (!budgetChartOk(plan, c)) return ck(false, 'ยังไม่มีข้อมูลกราฟความก้าวหน้า — ข้ามสไลด์นี้ (นำเข้าไฟล์แผนรายปีที่แท็บ ④ → แผน-ผล)', true);
         const hasPlan = !!RE.planMonthTotals(plan);
-        return ck(hasPlan, hasPlan ? 'กราฟความก้าวหน้า: ระบบวาดจากแผนรายเดือน' : 'กราฟความก้าวหน้า: ยังไม่ได้นำเข้าแผนรายเดือน (มีแต่เส้นผล — นำเข้าที่แท็บ ④ → ตั้งค่าแผน)', true);
+        return ck(hasPlan, hasPlan ? 'กราฟความก้าวหน้า: ระบบวาดจากแผนรายเดือน' : 'กราฟความก้าวหน้า: ยังไม่ได้นำเข้าแผนรายเดือน (มีแต่เส้นผล — นำเข้าที่แท็บ ④ → แผน-ผล)', true);
       })() +
       ck(true, (r.problems || []).length ? 'ปัญหาอุปสรรค ' + r.problems.length + ' เรื่อง / ' + probPts + ' จุด' : 'ไม่มีปัญหาอุปสรรค (ไม่มีสไลด์หน้านี้)') +
       '</ul></div><div><label class="f">ชื่อไฟล์</label><input type="text" id="outName" value="' + esc(defaultFileName()) + '">' +

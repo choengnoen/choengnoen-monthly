@@ -1172,7 +1172,7 @@
     } else {
       const sr = RE.budgetSeries(plan, cum, pct);
       if (sr.plan.concat(sr.result).some(function (v) { return v != null; })) budgetChartEls(els, box, sr);
-      else els.push({ type: 'rect', x: box.x, y: box.y, w: box.w, h: box.h, fill: 'F4F6FA', line: 'BBBBBB', lineW: 0.75, text: 'ยังไม่มีข้อมูลกราฟ (แท็บ ④ → ตั้งค่าแผน → นำเข้าไฟล์แผนรายปี)', size: 18, color: '888888' });
+      else els.push({ type: 'rect', x: box.x, y: box.y, w: box.w, h: box.h, fill: 'F4F6FA', line: 'BBBBBB', lineW: 0.75, text: 'ยังไม่มีข้อมูลกราฟ (แท็บ ④ → แผน-ผล → นำเข้าไฟล์แผนรายปี)', size: 18, color: '888888' });
     }
     // 2 บรรทัดใต้กราฟ จัดเป็นคอลัมน์ให้ตัวเลขตรงกัน:
     //   แผนงานบำรุงปกติ   5,706,614.44  บาท   คิดเป็น   100.00 %  ของงบประมาณที่ได้รับ
