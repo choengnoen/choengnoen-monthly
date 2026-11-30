@@ -73,6 +73,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .bud-tile-diff{background:#f4f8fc}
 /* ตารางแผน-ผลรายเดือนตามกลุ่มงาน (แท็บ ④) */
 .plan-imp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:2px dashed #b9c6d4;border-radius:14px;padding:12px 16px;background:#fafcfe;margin-bottom:16px}
+/* ไอคอนตั้งค่าแผน (มุมบนขวาการ์ดแผน-ผล) + โมดัล */
+.ps-btn{position:relative;width:42px;height:42px;padding:0;justify-content:center;margin-right:10px}
+.ps-dot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;border:2px solid #fff}
+.ps-dot.ok{background:#1e9e4a}.ps-dot.warn{background:#e65c00}
+.ps-sec+.ps-sec{margin-top:18px}
+.ps-sec h4{margin:0 0 8px;font-size:15px;color:var(--navy-800)}
+.ps-sec .plan-imp{margin-bottom:0}
 .tbl-mx th,.tbl-mx td{padding:5px 6px;font-size:12.5px;white-space:nowrap;text-align:right}
 .tbl-mx tr>th:first-child,.tbl-mx tr>td:first-child{text-align:left}
 .tbl-mx td.k{font-size:12px;color:var(--ink-soft);text-align:center}

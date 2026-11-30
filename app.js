@@ -1182,8 +1182,11 @@
       '</div>' +
       '<div data-sub="plan"' + (sub === 'plan' ? '' : ' class="hidden"') + '>' +
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>แผนงบประมาณบำรุงปกติ ปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
-      (can ? '<button class="btn btn-primary" id="savePlan">บันทึกแผน</button>' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') + '</div>' +
-      planImportHtml(plan, can) +
+      (can ? '' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') +
+      planSetupBtnHtml(plan) +
+      (can ? '<button class="btn btn-primary" id="savePlan">บันทึกแผน</button>' : '') + '</div>' +
+      // ค่า "ผลสะสมยกมาถึงเดือน" แก้ในโมดัลตั้งค่าแผน — เก็บไว้ในช่องซ่อนให้ readPlanForm อ่านได้เหมือนเดิม
+      '<input type="hidden" id="carryMk" value="' + esc(plan.carryMk || '') + '">' +
       '<div><h3 style="margin-bottom:8px">แผนและผลตามกลุ่มงาน</h3><div class="tbl-wrap"><table class="tbl tbl-plan"><colgroup><col class="c1"><col><col><col></colgroup><tr><th>กลุ่มงาน</th><th class="num">แผน (บาท)</th><th class="num">ผลสะสมยกมา</th><th class="num">ผลสะสม ณ ' + esc(RE.mkShort(S.mk)) + '</th></tr>';
     RE.GROUPS.forEach(function (g) {
       h += '<tr><td><span class="pill" style="background:#' + g.color + ';color:#fff">' + g.code + '</span> ' + esc(g.name) + '</td>' +
@@ -1192,8 +1195,7 @@
         '<td class="num"><span class="res-box" data-res="' + g.code + '">' + RE.fmt(cum.groups[g.code] || 0) + '</span></td></tr>';
     });
     h += '<tr class="tot"><td>รวม</td><td class="num" id="planTot">' + RE.fmt(cum.planTotal) + '</td><td></td><td class="num"><span class="res-box" id="resTot">' + RE.fmt(cum.resultTotal) + '</span></td></tr></table></div>' +
-      '<div style="margin-top:14px"><label class="f">ข้อมูลก่อนเริ่มใช้ระบบนี้: มีผลสะสมจากระบบแขวงถึงเดือน</label><select id="carryMk" class="carry-sel"' + dis + '><option value="">ไม่มี — เริ่มใช้ระบบตั้งแต่ ต.ค. (ต้นปีงบ)</option>' +
-      months.map(function (m) { return '<option value="' + m + '"' + (m === plan.carryMk ? ' selected' : '') + '>' + RE.mkLabel(m) + '</option>'; }).join('') + '</select></div></div></div>' +
+      '</div></div>' +
       // ตัวอย่าง 3 หน้าเรียงบนลงล่าง (ตามลำดับในไฟล์ PowerPoint) — ภาพใหญ่ ตรวจง่าย
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 1: สรุปผลงานบำรุงปกติ ประจำเดือน</h3><div id="planPrev0"></div></div>' +
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 2: แผน-ผล ตามรหัสงาน</h3><div id="planPrev1"></div>' +
@@ -1219,11 +1221,7 @@
     $('#budgetPctResult').addEventListener('input', savePct);
     renderPlanPreview();
     p.oninput = function (e) { if (!e.target.closest('[data-sub="price"]')) renderPlanPreview(); };
-    $('#carryMk').onchange = function () {
-      if (!unitPricesOk()) { this.value = plan.carryMk || ''; return; }
-      const d = readPlanForm(fy);
-      run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }).then(renderPlan);
-    };
+    $('#planSetup').onclick = function () { openPlanSetup(fy, plan, can, months); };
     const save = function (okMsg) {
       return function () {
         if (!unitPricesOk()) return;
@@ -1234,7 +1232,36 @@
     };
     if ($('#savePlan')) $('#savePlan').onclick = save('บันทึกแผนแล้ว');
     if ($('#savePrices')) $('#savePrices').onclick = save('บันทึกราคาแล้ว');
-    if ($('#planXlsx')) $('#planXlsx').onclick = function () { pickFiles('.xlsx', false, function (fs) { if (fs[0]) importPlanXlsx(fs[0]); }); };
+  }
+  // โมดัลตั้งค่าแผน (ไอคอนมุมบนขวาของการ์ดแผน-ผล): นำเข้าไฟล์แผนรายปี + ผลสะสมยกมาจากระบบแขวง
+  async function openPlanSetup(fy, plan, can, months) {
+    const dis = can ? '' : ' disabled';
+    const h = '<div class="ps-sec"><h4>แผนรายปี</h4>' + planImportHtml(plan, can) + '</div>' +
+      '<div class="ps-sec"><h4>ข้อมูลก่อนเริ่มใช้ระบบนี้</h4><label class="f">มีผลสะสมจากระบบแขวงถึงเดือน</label>' +
+      '<select id="psCarryMk" class="carry-sel"' + dis + '><option value="">ไม่มี — เริ่มใช้ระบบตั้งแต่ ต.ค. (ต้นปีงบ)</option>' +
+      months.map(function (m) { return '<option value="' + m + '"' + (m === plan.carryMk ? ' selected' : '') + '>' + RE.mkLabel(m) + '</option>'; }).join('') + '</select></div>';
+    const v = await modal({
+      title: 'ตั้งค่าแผน ปีงบ ' + fy, html: h,
+      cancel: can ? 'ยกเลิก' : 'ปิด', ok: can ? 'บันทึก' : false,
+      read: function (bg) { return { carryMk: $('#psCarryMk', bg).value }; },
+      onOpen: function (bg, close) {
+        const b = $('#planXlsx', bg);
+        if (b) b.onclick = function () { close(false); pickFiles('.xlsx', false, function (fs) { if (fs[0]) importPlanXlsx(fs[0]); }); };
+      }
+    });
+    if (!v || v.carryMk === (plan.carryMk || '')) return;
+    if (!unitPricesOk()) return;
+    $('#carryMk').value = v.carryMk;
+    const d = readPlanForm(fy);
+    run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })).then(renderPlan); }, 'บันทึกแล้ว');
+  }
+  // ไอคอนตั้งค่าแผน + จุดสถานะ (เขียว = นำเข้าแผนรายปีแล้ว, ส้ม = ยังไม่ได้นำเข้า)
+  function planSetupBtnHtml(plan) {
+    const ok = !!plan.monthlySource;
+    return '<button type="button" class="btn ps-btn" id="planSetup" title="ตั้งค่าแผน: นำเข้าไฟล์แผนรายปี · ผลสะสมยกมา" aria-label="ตั้งค่าแผน">' +
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 18v-6"/><path d="M9 15l3-3 3 3"/></svg>' +
+      '<i class="ps-dot ' + (ok ? 'ok' : 'warn') + '"></i></button>';
   }
   // นำเข้ารายงานแผน-ผลของแขวง: แผน → แผนรายกลุ่ม, ผล → "ผลสะสมยกมา" ถึงเดือนที่เลือกอยู่
   // (เดือนถัดไประบบคำนวณต่อจาก Export_CSV ที่นำเข้าในแท็บ ①)
