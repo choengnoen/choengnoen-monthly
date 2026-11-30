@@ -1357,19 +1357,20 @@
     const n = pts.length, X0 = 2.65, W = 16.8, gap = 0.35;
     const cw = (W - gap * (n - 1)) / n;
     const layouts = [];
-    // ข้อความใต้หัวเรื่องยาวหลายบรรทัด: ลดขนาดตัวอักษรก่อน ถ้ายังไม่พอให้ขยายกล่องลงมาและย่อพื้นที่รูปแทน
-    // (เดิมกล่องสูงคงที่ 1.3 นิ้ว ข้อความยาวจึงล้นจนบรรทัดแรก/ท้ายถูกตัด และทับหัวเรื่องกับรูป)
-    const CAP_Y = 1.75, CAP_H = 1.5, PHOTO_BOTTOM = 10.2, LH = 1.2 * 1.2;
+    // ข้อความใต้หัวเรื่องใช้ตัวใหญ่ก่อน: ขยายกล่องลงมาและย่อพื้นที่รูป ถ้ากล่องสูงเกิน CAP_SOFT จึงค่อยลดขนาดตัวอักษร
+    // (ยาวมากจริง ๆ ลดได้ถึง MIN_SIZE และกล่องสูงได้ถึง CAP_MAX กันข้อความล้นทับหัวเรื่อง/รูป)
+    const CAP_Y = 1.75, CAP_H = 1.5, CAP_SOFT = 3.4, CAP_MAX = 4.5, PHOTO_BOTTOM = 10.2, LH = 1.2 * 1.2;
     const capLines = function (text, size) {
       return String(text || '').split('\n').reduce(function (s, line) {
         return s + Math.max(1, Math.ceil(textWidthIn(line, size) * 1.08 / (cw - 0.1)));
       }, 0);
     };
-    let capSize = n === 1 ? 18 : 16, capH = CAP_H;
-    const MIN_SIZE = 12;
+    let capSize = n === 1 ? 22 : 18;
+    const SOFT_SIZE = 16, MIN_SIZE = 12;
     const needH = function (size) { return pts.reduce(function (m, p) { return Math.max(m, capLines(p.caption, size) * size / 72 * LH + 0.1); }, 0); };
-    while (capSize > MIN_SIZE && needH(capSize) > CAP_H) capSize--;
-    capH = Math.min(4.5, Math.max(CAP_H, needH(capSize)));
+    while (capSize > SOFT_SIZE && needH(capSize) > CAP_SOFT) capSize--;
+    while (capSize > MIN_SIZE && needH(capSize) > CAP_MAX) capSize--;
+    const capH = Math.min(CAP_MAX, Math.max(CAP_H, needH(capSize)));
     const photoY = CAP_Y + capH + 0.15;
     pts.forEach(function (pt, i) {
       const x = X0 + i * (cw + gap);

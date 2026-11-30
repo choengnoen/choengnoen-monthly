@@ -325,13 +325,13 @@ table.tbl-price input.num:disabled{background:transparent;border-color:transpare
 [data-tbl] table.tbl-rec th.num{padding-left:10px}
 [data-tbl] table.tbl-rec td.c-no{padding-left:10px;padding-right:2px}
 table.tbl-rec .km{display:block;white-space:nowrap;font-size:12.5px}
-.btn-trash{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:#d92d20;cursor:pointer;transition:background .12s,color .12s}
-.btn-trash:hover{background:#fee4e2;color:#b42318}
-.btn-trash:focus-visible{outline:2px solid #d92d20;outline-offset:1px}
+.btn-edit{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid #bcd3ee;border-radius:9px;background:#fff;color:var(--blue);cursor:pointer;transition:background .12s,color .12s}
+.btn-edit:hover{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn-edit:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 [data-tbl] table.tbl-rec thead th{text-align:left}
-[data-tbl] table.tbl-rec thead th.c-no,[data-tbl] table.tbl-rec thead th.c-del{text-align:center}
+[data-tbl] table.tbl-rec thead th.c-no,[data-tbl] table.tbl-rec thead th.c-act{text-align:center}
 [data-tbl] table.tbl-rec thead th.num{text-align:center}
-[data-tbl] table.tbl-rec tbody td:not(.num):not(.c-no):not(.c-del),[data-tbl] table.tbl-rec tfoot td:not(.num){text-align:left}
+[data-tbl] table.tbl-rec tbody td:not(.num):not(.c-no):not(.c-act),[data-tbl] table.tbl-rec tfoot td:not(.num){text-align:left}
 [data-tbl] table.tbl-rec td.num{text-align:right;padding-right:12px}
 [data-tbl] table.tbl-rec th.num{padding-right:12px}
 [data-tbl] table.tbl-rec .c-name{min-width:0;font-weight:500;line-height:1.35}
@@ -346,7 +346,7 @@ table.tbl-rec .c-qty{line-height:1.3;white-space:nowrap}
 table.tbl-rec .q-n{display:inline-block;min-width:72px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 table.tbl-rec .q-u{display:inline-block;width:46px;margin-left:6px;text-align:left;font-size:12.5px;color:var(--muted,#7a8794)}
 [data-tbl] table.tbl-rec th.c-qty-h,[data-tbl] table.tbl-rec td.c-qty{text-align:center}
-table.tbl-rec .c-del{text-align:center;padding-left:4px;padding-right:8px}
+table.tbl-rec .c-act{text-align:center;padding-left:4px;padding-right:8px}
 [data-tbl] table.tbl-rec tfoot tr.tot td{padding:11px 8px}
 [data-tbl] table.tbl-rec tfoot tr.tot td.c-total.num{font-size:15px;padding-right:12px}
 @media(max-width:900px){table.tbl-rec{min-width:820px}}
@@ -547,6 +547,63 @@ details.prev .grid2{grid-template-columns:repeat(auto-fill,minmax(260px,320px));
 .check li{margin:4px 0}
 @media (max-width:900px){.work,.grid2{grid-template-columns:1fr}}
 @media (max-width:640px){main{padding:12px}.card{padding:14px}nav.tabs{top:auto;position:static}}
+/* ===== หน้าต่างแก้ไขรายการที่บันทึกแล้ว: หัวสรุปสีกรมท่า + การ์ดแยกหมวดมีสีประจำหมวด ===== */
+.modal.re-modal{max-width:680px}
+.re-modal .modal-b{background:#f4f7fb;margin-right:0}
+.re{display:grid;gap:12px}
+.re>*{min-width:0}
+.re-hero{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 18px;border-radius:14px;background:linear-gradient(120deg,var(--navy-900),#1c4b73);color:#fff}
+.re-hero-main{display:grid;justify-items:start;gap:3px;flex:1;min-width:200px}
+.re-hero-main b{font-family:'Kanit',sans-serif;font-weight:600;font-size:16px;line-height:1.4}
+.re-hero-main>span:last-child{font-size:13px;color:#c3d6ea}
+.re-code{display:inline-block;padding:0 10px;border-radius:999px;background:var(--gold);color:#2a1d00;font-family:'Kanit',sans-serif;font-weight:600;font-size:12.5px}
+.re-hero-total{text-align:right;margin-left:auto}
+.re-tbl td:first-child{min-width:96px}
+.re-hero-total span{display:block;font-size:12px;color:#c3d6ea}
+.re-hero-total b{font-family:'Kanit',sans-serif;font-size:26px;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1.3}
+.re-sec{--c:#64748b;--cbg:#f1f4f8;background:#fff;border:1px solid #e1e8f0;border-radius:14px;overflow:hidden}
+.re-sec.blue{--c:#1f5fbf;--cbg:#eaf2fd}
+.re-sec.teal{--c:#0f766e;--cbg:#e6f6f3}
+.re-sec.violet{--c:#6d3fc4;--cbg:#f1ebfc}
+.re-sec.amber{--c:#a45a06;--cbg:#fdf3e0}
+.re-sec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:var(--cbg)}
+.re-sec-h h4{margin:0;display:flex;align-items:center;gap:8px;font-family:'Kanit',sans-serif;font-weight:600;font-size:14.5px;color:var(--c)}
+.re-sec-h h4::before{content:"";width:5px;height:16px;border-radius:3px;background:var(--c)}
+.re-sec>:not(.re-sec-h){margin:12px 14px}
+.re-sec>textarea{width:calc(100% - 28px);resize:vertical;line-height:1.5}
+.re-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.re-full{grid-column:1/-1}
+.re input[type=text],.re select{min-height:40px}
+.re-badge{padding:0 10px;border-radius:999px;background:var(--c);color:#fff;font-size:12.5px;font-weight:700}
+.re-month{font-weight:700;font-size:13.5px;color:var(--ink-soft);text-align:center;margin-bottom:6px}
+.re-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;max-width:420px;margin:0 auto}
+.re-wd{text-align:center;font-size:12px;font-weight:700;color:var(--ink-mute)}
+.re-day{height:36px;padding:0;border:1px solid #e3e8ef;border-radius:9px;background:#fff;cursor:pointer;font-variant-numeric:tabular-nums}
+.re-day:hover{border-color:var(--c);background:var(--cbg)}
+.re-day.on{background:var(--c);border-color:var(--c);color:#fff;font-weight:700}
+.re-out{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:10px;font-size:13px;color:var(--amber)}
+.re-out button{border:1px solid #f0d3a8;border-radius:999px;background:var(--amber-bg);color:var(--amber);padding:2px 10px;cursor:pointer;font-weight:600}
+.re-costs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.re-cost{--k:#1f5fbf;--kbg:#eef5ff;background:var(--kbg);border-radius:12px;border-top:3px solid var(--k);padding:8px 10px 10px}
+.re-cost.lab{--k:#15803d;--kbg:#ebf8ef}
+.re-cost.rent{--k:#6d3fc4;--kbg:#f3eefc}
+.re-cost.fuel{--k:#c2540a;--kbg:#fff1e6}
+.re-cost label{display:block;font-size:12.5px;font-weight:700;color:var(--k);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.re .re-cost input{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;padding:6px 8px}
+.re-det{border:1px solid #e3e8ef;border-radius:10px;overflow:hidden}
+.re-sec>.re-det+.re-det{margin-top:-4px}
+.re-det summary{cursor:pointer;padding:8px 12px;font-weight:700;font-size:13.5px;background:#f8fafc;user-select:none}
+.re-count{display:inline-block;min-width:22px;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--navy-100);color:var(--navy-800);font-size:12px;text-align:center}
+.re-det-wrap{overflow-x:auto}
+.re-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.re-tbl th,.re-tbl td{padding:6px 10px;border-top:1px solid #edf1f6;text-align:left;vertical-align:top}
+.re-tbl th{font-size:12px;color:var(--ink-mute);white-space:nowrap}
+.re-tbl .num{text-align:right;white-space:nowrap}
+.re-meta{font-size:12px;color:var(--ink-mute);text-align:center;word-break:break-all}
+.re-err{background:var(--red-bg);color:var(--red);border-radius:10px;padding:10px 12px;font-weight:600;font-size:14px}
+.re-err:empty{display:none}
+@media (max-width:560px){.re-costs{grid-template-columns:repeat(2,minmax(0,1fr))}.re-modal .modal-b{padding:12px}.re-modal .modal-f{padding-left:12px;padding-right:12px}}
+@media (pointer:coarse){.re-day{height:42px}.btn-edit{width:40px;height:40px}}
 /* ===== ตารางอื่นทั้งหมด: รูปแบบเดียวกับตาราง "สรุปตามรหัสงาน" (แบบ c) =====
    หัวตารางฟ้าเข้มตัวขาว ขอบล่างทอง · แถวสลับสีฟ้าอ่อน · กรอบมน · แถวรวมพื้นฟ้าอ่อนมีเส้นหนาคั่นด้านบน
    (วางท้ายสุดเพื่อให้ทับสีหัวตารางเดิมของแต่ละหน้า) */

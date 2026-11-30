@@ -451,7 +451,7 @@
     h += '<div class="card"><div class="card-head"><h2>รายการที่บันทึกแล้ว (' + recs.length + ' ไฟล์)</h2></div>';
     if (recs.length) {
       const sumTotal = recs.reduce(function (s, r) { return s + (r.total || 0); }, 0);
-      h += '<div class="tbl-wrap"><table class="tbl tbl-sum tbl-rec"><thead><tr><th class="c-no">#</th><th>งาน</th><th>สายทาง / กม.</th><th>วันที่ปฏิบัติงาน</th><th class="num">ปริมาณ</th><th class="num c-total">รวม (บาท)</th><th class="c-del"></th></tr></thead><tbody>';
+      h += '<div class="tbl-wrap"><table class="tbl tbl-sum tbl-rec"><thead><tr><th class="c-no">#</th><th>งาน</th><th>สายทาง / กม.</th><th>วันที่ปฏิบัติงาน</th><th class="num">ปริมาณ</th><th class="num c-total">รวม (บาท)</th><th class="c-act"></th></tr></thead><tbody>';
       recs.forEach(function (r, i) {
         h += '<tr title="' + esc(r.file) + '"><td class="c-no muted">' + (i + 1) + '</td>' +
           '<td class="c-name"><span class="code-tag">' + esc(r.code) + '</span><div class="rec-nm">' + esc(RE.SHORT_NAMES[r.code] || r.name) + '</div></td>' +
@@ -459,7 +459,7 @@
           '<td class="small c-dates">' + compactDates(r.dates) + '</td>' +
           '<td class="num c-qty"><span class="q-n">' + RE.fmtQty(r.qty) + '</span><span class="q-u">' + esc(unitOfRec(r)) + '</span></td>' +
           '<td class="num c-total">' + RE.fmt(r.total) + '</td>' +
-          '<td class="c-del"><button class="btn-trash" title="ลบรายการนี้" aria-label="ลบรายการนี้" data-del="' + esc(r.__id) + '"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button></td></tr>';
+          '<td class="c-act"><button type="button" class="btn-edit" title="แก้ไขรายการนี้" aria-label="แก้ไขรายการนี้" data-edit="' + esc(r.__id) + '"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></td></tr>';
       });
       h += '</tbody><tfoot><tr class="tot"><td colspan="5">รวม ' + recs.length + ' ไฟล์</td><td class="num c-total">' + RE.fmt(sumTotal) + '</td><td></td></tr></tfoot></table></div>';
     } else h += '<div class="empty">—</div>';
@@ -467,18 +467,249 @@
     p.innerHTML = h;
 
     bindDrop($('#csvDrop'), '.csv,text/csv', true, importFiles);
-    $$('button[data-del]', p).forEach(function (b) {
-      b.onclick = function () { deleteRecord(b.getAttribute('data-del')); };
+    $$('button[data-edit]', p).forEach(function (b) {
+      b.onclick = function () { editRecord(b.getAttribute('data-edit')); };
     });
     if (S.pending) bindPending(p);
   }
 
-  // ลบรายการที่บันทึกแล้ว (ปุ่ม ลบ ท้ายแถวในตาราง) — ถามยืนยันก่อน
+  // ลบรายการที่บันทึกแล้ว (ปุ่ม ลบรายการ ในหน้าต่างแก้ไข) — ถามยืนยันก่อน · คืน true เมื่อย้ายไปถังขยะสำเร็จ
   async function deleteRecord(id) {
     const r = S.records.find(function (x) { return x.__id === id; });
+    if (!r) return false;
+    if (!await confirmBox('ยืนยันการลบ?', '<p>' + esc(r.file) + ' — รหัส ' + esc(r.code) + ' ทล.' + esc(r.route) + ' (' + RE.fmt(r.total) + ' บาท)</p><p class="small muted">รายการจะย้ายไปถังขยะ — เจ้าของ/ผู้ดูแลระบบตรวจก่อนลบจริง (กู้คืนได้)</p>', 'ลบ', true)) return false;
+    return !!await run(function () { return FBL.setDeleted('records', [id], true).then(function () { return true; }); }, 'ย้ายไปถังขยะแล้ว');
+  }
+
+  /* ---------------- หน้าต่างแก้ไขรายการที่บันทึกแล้ว ----------------
+     บันทึกเฉพาะฟิลด์ที่เปลี่ยน · หน่วยนับเก็บที่ rep().recUnits เหมือนเดิม · รายการแรงงาน/วัสดุ/เครื่องจักรแสดงอย่างเดียว */
+  const COST_FIELDS = [['mat', 'ค่าวัสดุ'], ['lab', 'ค่าแรงงาน'], ['rent', 'ค่าเช่าเครื่องจักร'], ['fuel', 'ค่าน้ำมัน']];
+  function recNum(s) {
+    const t = String(s).replace(/,/g, '').trim();
+    return t === '' ? 0 : (/^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN);
+  }
+  function round2(n) { return Math.round(n * 100) / 100; }
+  function routeKey(route, ctrl) { return route + '|' + String(ctrl || '').padStart(4, '0'); }
+
+  function recDetailHtml(title, heads, rows) {
+    if (!rows.length) return '';
+    return '<details class="re-det"><summary>' + title + ' <span class="re-count">' + rows.length + '</span></summary><div class="re-det-wrap"><table class="re-tbl"><thead><tr>' +
+      heads.map(function (h, i) { return '<th' + (i ? ' class="num"' : '') + '>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (c) { return '<tr>' + c.map(function (v, i) { return '<td' + (i ? ' class="num"' : '') + '>' + esc(v) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table></div></details>';
+  }
+
+  function recEditHtml(r) {
+    const sec = function (cls, title, body, extra) { return '<section class="re-sec ' + cls + '"><div class="re-sec-h"><h4>' + title + '</h4>' + (extra || '') + '</div>' + body + '</section>'; };
+    const fld = function (label, ctl, cls) { return '<div' + (cls ? ' class="' + cls + '"' : '') + '><label class="f">' + label + '</label>' + ctl + '</div>'; };
+    const text = function (id, v, mode) { return '<input type="text" id="' + id + '" value="' + esc(v) + '"' + (mode ? ' inputmode="' + mode + '"' : '') + ' autocomplete="off">'; };
+
+    // รหัสงาน: จากฐานข้อมูลกลาง (เฉพาะรหัสที่มีหน่วยนับ) + รหัสเดิมของรายการ
+    let codes = [];
+    try { if (window.CNMaster && CNMaster.workCodes) codes = CNMaster.workCodes().filter(function (w) { return (w.units || []).length; }); } catch (e) { /* อ่านฐานกลางไม่ได้ */ }
+    codes = codes.map(function (w) { return { code: String(w.code), name: String(w.name || '').trim() }; });
+    codes = codes.filter(function (w) { return w.code !== r.code; }).concat({ code: r.code, name: r.name });   // รหัสเดิมใช้ชื่อเดิมของรายการ (ตรงกับตาราง)
+    codes.sort(function (a, b) { return a.code.localeCompare(b.code); });
+    const codeSel = '<select id="reCode">' + codes.map(function (w) {
+      return '<option value="' + esc(w.code) + '" data-name="' + esc(w.name) + '"' + (w.code === r.code ? ' selected' : '') + '>' + esc(w.code + ' ' + (RE.SHORT_NAMES[w.code] || w.name)) + '</option>';
+    }).join('') + '</select>';
+
+    // สายทาง: เลือกจากฐานข้อมูลกลาง · อ่านไม่ได้ = พิมพ์ทางหลวง/ตอนควบคุมเอง
+    let routes = [];
+    try { if (window.CNMaster) routes = CNMaster.routes(); } catch (e) { /* ข้าม */ }
+    let routeCtl;
+    if (routes.length) {
+      const mine = routeKey(r.route, r.ctrl), seen = {};
+      let opts = '';
+      routes.forEach(function (x) {
+        const v = routeKey(x.highway, x.controlNo);
+        if (seen[v]) return;
+        seen[v] = true;
+        opts += '<option value="' + esc(v) + '"' + (v === mine ? ' selected' : '') + '>ทล.' + esc(x.highway) + ' ตอน ' + esc(x.section || x.controlNo) + (x.status === 'transferred' ? ' (โอนแล้ว)' : '') + '</option>';
+      });
+      if (!seen[mine]) opts = '<option value="' + esc(mine) + '" selected>ทล.' + esc(r.route) + ' ตอน ' + esc(RE.sectionName(r.route, r.ctrl, null)) + '</option>' + opts;
+      routeCtl = fld('สายทาง *', '<select id="reRouteSel">' + opts + '</select>', 're-full');
+    } else routeCtl = fld('ทางหลวง *', text('reRoute', r.route)) + fld('ตอนควบคุม *', text('reCtrl', r.ctrl, 'numeric'));
+
+    const costs = '<div class="re-costs">' + COST_FIELDS.map(function (c) {
+      return '<div class="re-cost ' + c[0] + '"><label for="re_' + c[0] + '">' + c[1] + '</label>' + text('re_' + c[0], RE.fmt(r[c[0]]), 'decimal') + '</div>';
+    }).join('') + '</div>';
+
+    const detail = recDetailHtml('แรงงาน', ['ชื่อ', 'อัตรา', 'ชั่วโมง', 'จำนวนเงิน'], (r.labor || []).map(function (x) { return [x.name, RE.fmt(x.rate), RE.fmtQty(x.hours), RE.fmt(x.amount)]; })) +
+      recDetailHtml('วัสดุ', ['รายการ', 'ราคา', 'ปริมาณ', 'จำนวนเงิน'], (r.materials || []).map(function (x) { return [x.name + (x.spec ? ' ' + x.spec : ''), RE.fmt(x.price), RE.fmtQty(x.qty) + ' ' + (x.unit || ''), RE.fmt(x.amount)]; })) +
+      recDetailHtml('เครื่องจักร', ['หมายเลข', 'ชั่วโมง', 'ค่าเช่า', 'น้ำมัน (ลิตร)', 'ค่าน้ำมัน'], (r.machines || []).map(function (x) { return [x.no, RE.fmtQty(x.hours), RE.fmt(x.rent), RE.fmtQty(x.fuelQty), RE.fmt(x.fuelAmount)]; }));
+
+    return '<div class="re">' +
+      '<div class="re-hero"><div class="re-hero-main"><span class="re-code" id="reHeroCode"></span><b id="reHeroName"></b><span id="reHeroRoute"></span></div>' +
+      '<div class="re-hero-total"><span>รวม (บาท)</span><b id="reTotal"></b></div></div>' +
+      sec('blue', 'งานและปริมาณ', '<div class="re-grid">' + fld('รหัสงาน *', codeSel, 're-full') +
+        fld('ปริมาณ *', text('reQty', RE.fmtQty(r.qty), 'decimal')) + '<div><label class="f">หน่วย</label><div id="reUnitBox"></div></div></div>') +
+      sec('teal', 'สายทาง / กม.', '<div class="re-grid">' + routeCtl + fld('กม.เริ่มต้น *', text('reKmFrom', r.kmFrom)) + fld('กม.สิ้นสุด *', text('reKmTo', r.kmTo)) + '</div>') +
+      sec('violet', 'วันที่ปฏิบัติงาน', '<div id="reCal"></div>', '<span class="re-badge" id="reDays"></span>') +
+      sec('amber', 'ค่าใช้จ่าย (บาท)', costs) +
+      sec('gray', 'หมายเหตุ', '<textarea id="reNote" rows="2">' + esc(r.note || '') + '</textarea>') +
+      (detail ? sec('gray', 'รายละเอียดจากไฟล์ CSV', detail) : '') +
+      '<div class="re-meta">' + esc(r.file || '') + (r.importedBy ? ' · นำเข้าโดย ' + esc(r.importedBy) : '') + (r.editedBy ? ' · แก้ไขล่าสุดโดย ' + esc(r.editedBy) : '') + '</div>' +
+      '<div class="re-err" id="reErr" role="alert"></div></div>';
+  }
+
+  // ปฏิทินเลือกวันที่ของเดือนรายงาน (เก็บเป็น พ.ศ.-ดด-วว แบบเดิม) · วันนอกเดือนแสดงเป็นป้ายแยก กดเพื่อเอาออก
+  function calendarHtml(mk, dates) {
+    const p = mk.split('-').map(Number), ce = p[0] - 543;
+    const first = new Date(ce, p[1] - 1, 1).getDay(), last = new Date(ce, p[1], 0).getDate();
+    let h = '<div class="re-month">' + esc(RE.mkLabel(mk)) + '</div><div class="re-cal">' +
+      ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(function (d) { return '<span class="re-wd">' + d + '</span>'; }).join('');
+    for (let i = 0; i < first; i++) h += '<span></span>';
+    for (let d = 1; d <= last; d++) {
+      const iso = mk + '-' + String(d).padStart(2, '0'), on = dates.indexOf(iso) >= 0;
+      h += '<button type="button" class="re-day' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-day="' + iso + '">' + d + '</button>';
+    }
+    h += '</div>';
+    const out = dates.filter(function (d) { return d.slice(0, 7) !== mk; });
+    if (out.length) h += '<div class="re-out">นอกเดือนรายงาน: ' + out.map(function (d) {
+      return '<button type="button" data-day="' + esc(d) + '" title="เอาวันนี้ออก">' + esc(RE.thDate(d) + ' ' + d.slice(0, 4)) + ' ✕</button>';
+    }).join('') + '</div>';
+    return h;
+  }
+
+  async function editRecord(id) {
+    const r = S.records.find(function (x) { return x.__id === id; });
     if (!r) return;
-    if (await confirmBox('ยืนยันการลบ?', '<p>' + esc(r.file) + ' — รหัส ' + esc(r.code) + ' ทล.' + esc(r.route) + ' (' + RE.fmt(r.total) + ' บาท)</p><p class="small muted">รายการจะย้ายไปถังขยะ — เจ้าของ/ผู้ดูแลระบบตรวจก่อนลบจริง (กู้คืนได้)</p>', 'ลบ', true))
-      run(function () { return FBL.setDeleted('records', [id], true); }, 'ย้ายไปถังขยะแล้ว');
+    const mk = r.mk, unit0 = unitOfRec(r), dates0 = (r.dates || []).slice().sort();
+    let dates = dates0.slice();
+    await modal({
+      title: 'แก้ไขรายการ', html: recEditHtml(r), ok: 'บันทึก', alt: 'ลบรายการ',
+      onOpen: function (bg, close) {
+        const el = function (s) { return $(s, bg); };
+        const val = function (s) { return el(s).value.trim(); };
+        const okBtn = el('[data-ok]'), delBtn = el('[data-alt]');
+        el('.modal').classList.add('re-modal');
+        delBtn.classList.add('btn-danger');
+
+        // หน่วยนับตามรหัสงานที่เลือก
+        function drawUnit(code, picked) {
+          const ch = unitChoices(code).slice();
+          if (picked && ch.indexOf(picked) < 0 && (code === r.code || !ch.length)) ch.unshift(picked);
+          el('#reUnitBox').innerHTML = unitChoices(code).length
+            ? '<select id="reUnit">' + ch.map(function (u) { return '<option' + (u === picked ? ' selected' : '') + '>' + esc(u) + '</option>'; }).join('') + '</select>'
+            : '<input type="text" id="reUnit" value="' + esc(picked) + '" autocomplete="off">';
+        }
+        function hero() {
+          const o = el('#reCode').selectedOptions[0], code = o.value;
+          el('#reHeroCode').textContent = code;
+          el('#reHeroName').textContent = RE.SHORT_NAMES[code] || o.getAttribute('data-name');
+          const route = el('#reRouteSel') ? el('#reRouteSel').selectedOptions[0].textContent : 'ทล.' + val('#reRoute');
+          el('#reHeroRoute').textContent = route + ' · กม. ' + val('#reKmFrom') + ' – ' + val('#reKmTo');
+          const t = COST_FIELDS.reduce(function (s, c) { return s + recNum(val('#re_' + c[0])); }, 0);
+          el('#reTotal').textContent = isNaN(t) ? '—' : RE.fmt(round2(t));
+        }
+        function drawCal() {
+          el('#reCal').innerHTML = calendarHtml(mk, dates);
+          el('#reDays').textContent = dates.length + ' วัน';
+          $$('[data-day]', el('#reCal')).forEach(function (b) {
+            b.onclick = function () {
+              const d = b.getAttribute('data-day'), i = dates.indexOf(d);
+              if (i >= 0) dates.splice(i, 1); else { dates.push(d); dates.sort(); }
+              drawCal();
+              const again = $('[data-day="' + d + '"]', bg);
+              if (again) again.focus();
+            };
+          });
+        }
+        drawUnit(r.code, unit0);
+        drawCal();
+        hero();
+        el('.re').addEventListener('input', hero);
+        el('.re').addEventListener('change', function (ev) {
+          if (ev.target.id === 'reCode') drawUnit(ev.target.value, ev.target.value === r.code ? unit0 : (unitChoices(ev.target.value)[0] || ''));
+          const cost = /^re_/.test(ev.target.id) ? recNum(ev.target.value) : NaN;
+          if (!isNaN(cost)) ev.target.value = RE.fmt(cost);
+          hero();
+        });
+
+        // อ่านค่าจากฟอร์ม → { data: เฉพาะฟิลด์ที่เปลี่ยน, unit, warns } · ข้อมูลผิด = โยนข้อความไทย
+        function readForm() {
+          const data = {}, warns = [];
+          const bad = function (msg, sel) { if (sel) el(sel).focus(); throw new Error(msg); };
+          const o = el('#reCode').selectedOptions[0];
+          if (o.value !== r.code) Object.assign(data, { code: o.value, name: o.getAttribute('data-name'), group: RE.groupOf(o.value) });
+          const qty = recNum(val('#reQty'));
+          if (val('#reQty') === '' || isNaN(qty)) bad('ปริมาณต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป', '#reQty');
+          if (qty !== round2(r.qty) && qty !== r.qty) data.qty = qty;
+          let route, ctrl;
+          if (el('#reRouteSel')) {
+            const v = el('#reRouteSel').value;
+            if (v !== routeKey(r.route, r.ctrl)) { route = v.split('|')[0]; ctrl = v.split('|')[1]; }
+          } else {
+            route = val('#reRoute'); ctrl = val('#reCtrl');
+            if (!route) bad('กรอกหมายเลขทางหลวง', '#reRoute');
+            if (!ctrl) bad('กรอกตอนควบคุม', '#reCtrl');
+          }
+          if (route !== undefined && route !== r.route) data.route = route;
+          if (ctrl !== undefined && ctrl !== r.ctrl) data.ctrl = ctrl;
+          [['#reKmFrom', 'kmFrom', 'กม.เริ่มต้น'], ['#reKmTo', 'kmTo', 'กม.สิ้นสุด']].forEach(function (k) {
+            const v = val(k[0]);
+            if (v === r[k[1]]) return;
+            if (!/^\d{1,4}\+\d{3}$/.test(v)) bad(k[2] + 'ต้องอยู่ในรูปแบบ 225+500', k[0]);
+            data[k[1]] = v; data[k[1] + 'M'] = RE.kmToM(v);
+          });
+          if (!dates.length) bad('เลือกวันที่ปฏิบัติงานอย่างน้อย 1 วัน');
+          if (dates.join() !== dates0.join()) { data.dates = dates.slice(); data.days = dates.length; }
+          const cost = {};
+          let costChanged = false;
+          COST_FIELDS.forEach(function (c) {
+            const n = recNum(val('#re_' + c[0]));
+            if (isNaN(n)) bad(c[1] + 'ต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป', '#re_' + c[0]);
+            cost[c[0]] = round2(n);
+            if (cost[c[0]] !== round2(r[c[0]] || 0)) { data[c[0]] = cost[c[0]]; costChanged = true; }
+          });
+          if (costChanged) data.total = round2(cost.mat + cost.lab + cost.rent + cost.fuel);
+          if (val('#reNote') !== (r.note || '')) data.note = val('#reNote');
+
+          const now = Object.assign({}, r, data);
+          if (('kmFrom' in data || 'kmTo' in data || 'route' in data) && now.kmFromM != null && now.kmToM != null) {
+            if (now.kmFromM > now.kmToM) warns.push('กม.เริ่มต้น (' + now.kmFrom + ') มากกว่า กม.สิ้นสุด (' + now.kmTo + ')');
+            try {
+              if (window.CNMaster && CNMaster.routes().length) [now.kmFromM, now.kmToM].forEach(function (m) {
+                if (!CNMaster.findRoute(now.route, m)) warns.push('กม.' + RE.mToKm(m) + ' อยู่นอกช่วงที่หมวดรับผิดชอบของ ทล.' + now.route);
+              });
+            } catch (e) { /* ข้ามถ้าฐานกลางยังไม่พร้อม */ }
+          }
+          return { data: data, unit: val('#reUnit'), warns: warns };
+        }
+
+        const busy = function (on) { okBtn.disabled = delBtn.disabled = on; okBtn.textContent = on ? 'กำลังบันทึก…' : 'บันทึก'; };
+        okBtn.onclick = async function () {
+          el('#reErr').textContent = '';
+          let f;
+          try { f = readForm(); }
+          catch (e) { el('#reErr').textContent = e.message; el('#reErr').scrollIntoView({ block: 'nearest' }); return; }
+          const unitChanged = !!f.unit && (f.unit !== unit0 || 'code' in f.data);
+          if (!Object.keys(f.data).length && !unitChanged) { close(false); return; }
+          if (f.warns.length && !await confirmBox('ตรวจสอบก่อนบันทึก', f.warns.map(function (w) { return '<p>' + esc(w) + '</p>'; }).join(''), 'บันทึก')) return;
+          busy(true);
+          try {
+            const ops = [];
+            if (Object.keys(f.data).length) ops.push({ op: 'update', col: 'records', id: id, data: Object.assign(f.data, { editedBy: FBL.user.name, editedAt: FBL.nowIso() }) });
+            if (unitChanged) {
+              const units = {};
+              units[id] = f.unit;
+              const recUnits = Object.assign({}, rep().recUnits || {}, units);
+              ops.push({ op: 'set', col: 'reports', id: mk, merge: true, data: { recUnits: recUnits, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name } });
+            }
+            await FBL.commit(ops);
+            close(true);
+            toast('บันทึกการแก้ไขแล้ว', 'ok');
+          } catch (e) {
+            console.error(e);
+            busy(false);
+            el('#reErr').textContent = e.message || String(e);
+            el('#reErr').scrollIntoView({ block: 'nearest' });
+          }
+        };
+        delBtn.onclick = async function () { if (await deleteRecord(id)) close(true); };
+      }
+    });
   }
 
   function pendingHtml() {
