@@ -1370,14 +1370,18 @@
     const els = [{ type: 'bg', src: A('frame-problem.jpg') }];
     const tt = RE.problemTitles(pr);
     if (pageCount > 1) tt[0] += ' (' + pageNo + '/' + pageCount + ')';
-    els.push({ type: 'text', x: 2.4, y: TITLE_Y - 0.05, w: 17.3, h: 1.3, text: tt.filter(Boolean).join('\n'), size: 22, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.35 });
+    // กล่องหัวเรื่องสูงตามจำนวนบรรทัดจริง แล้วข้อความใต้หัวเรื่องต่อลงมาทันที (หัวเรื่องบรรทัดเดียวใช้ตัวใหญ่ขึ้น)
+    const heads = tt.filter(Boolean), headSize = heads.length > 1 ? 22 : 26;
+    const headLines = heads.reduce(function (s, t) { return s + Math.max(1, Math.ceil(textWidthIn(t, headSize) * 1.08 / 17.2)); }, 0);
+    const headY = headLines > 1 ? 0.25 : 0.4, headH = headLines * headSize / 72 * 1.2 * 1.35 + 0.1;
+    els.push({ type: 'text', x: 2.4, y: headY, w: 17.3, h: headH, text: heads.join('\n'), size: headSize, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.35 });
     pts = (pts && pts.length ? pts : [{}]).slice(0, 3).map(function (p) { return { caption: RE.problemCaption(p) }; });
     const n = pts.length, X0 = 2.65, W = 16.8, gap = 0.35;
     const cw = (W - gap * (n - 1)) / n;
     const layouts = [];
     // ข้อความใต้หัวเรื่องใช้ตัวใหญ่ก่อน: ขยายกล่องลงมาและย่อพื้นที่รูป ถ้ากล่องสูงเกิน CAP_SOFT จึงค่อยลดขนาดตัวอักษร
     // (ยาวมากจริง ๆ ลดได้ถึง MIN_SIZE และกล่องสูงได้ถึง CAP_MAX กันข้อความล้นทับหัวเรื่อง/รูป)
-    const CAP_Y = 1.75, CAP_H = 1.5, CAP_SOFT = 3.4, CAP_MAX = 4.5, PHOTO_BOTTOM = 10.2, LH = 1.2 * 1.2;
+    const CAP_Y = headY + headH + 0.15, CAP_H = 0.5, CAP_SOFT = 3.4, CAP_MAX = 4.5, PHOTO_BOTTOM = 10.2, LH = 1.2 * 1.2;
     const capLines = function (text, size) {
       return String(text || '').split('\n').reduce(function (s, line) {
         return s + Math.max(1, Math.ceil(textWidthIn(line, size) * 1.08 / (cw - 0.1)));
