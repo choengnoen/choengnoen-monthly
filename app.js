@@ -1519,17 +1519,27 @@
   // ถังขยะ (ลบแบบซ่อน) — เจ้าหน้าที่ทั่วไปลบแล้วรายการเข้าถังขยะ เจ้าของ/ผู้ดูแลตรวจแล้วกู้คืนหรือลบจริงที่หน้าตั้งค่า
   function trashBodyHtml() {
     const recs = S.trash.records, phs = S.trash.photos;
-    const who = function (d) { return esc(d.deletedBy || '') + (d.deletedAt ? ' · ' + esc(String(d.deletedAt).slice(0, 10)) : ''); };
+    // วันที่ลบแสดงแบบ "15 ต.ค. 2569" ตามเวลาเครื่อง (deletedAt เก็บเป็น ISO)
+    const thDay = function (v) {
+      const d = new Date(v);
+      if (isNaN(d.getTime())) return String(v).slice(0, 10);
+      return d.getDate() + ' ' + RE.MONTHS_SHORT[d.getMonth()] + ' ' + (d.getFullYear() + 543);
+    };
+    const who = function (d) { return esc(d.deletedBy || '') + (d.deletedAt ? ' · ' + esc(thDay(d.deletedAt)) : ''); };
+    // ปุ่มต้องห่อด้วย div — ใส่ class="row" (flex) ที่ td ตรงๆ จะทำให้ช่องหลุดออกนอกตาราง
+    const acts = function (col, id) {
+      return '<td style="white-space:nowrap"><div class="row" style="justify-content:flex-end"><button class="btn btn-sm" data-trs="' + col + ':' + esc(id) + '">กู้คืน</button><button class="btn btn-sm btn-danger" data-trd="' + col + ':' + esc(id) + '">ลบจริง</button></div></td>';
+    };
     if (!recs.length && !phs.length) return '<p class="set-hint">ว่าง — ที่เจ้าหน้าที่กดลบจะมาอยู่ที่นี่</p>';
     let h = '';
     if (recs.length) {
       h += '<h3 style="margin:0 0 8px;font-size:15px">รายการผลงาน (' + recs.length + ')</h3><table class="tbl"><tr><th>ไฟล์</th><th>รหัส / ทล.</th><th>ลบโดย</th><th></th></tr>' + recs.map(function (r) {
-        return '<tr><td>' + esc(r.file || '') + '</td><td>' + esc(r.code || '') + ' ทล.' + esc(r.route || '') + '</td><td class="small">' + who(r) + '</td><td class="row" style="justify-content:flex-end"><button class="btn btn-sm" data-trs="records:' + esc(r.__id) + '">กู้คืน</button><button class="btn btn-sm btn-danger" data-trd="records:' + esc(r.__id) + '">ลบจริง</button></td></tr>';
+        return '<tr><td>' + esc(r.file || '') + '</td><td>' + esc(r.code || '') + ' ทล.' + esc(r.route || '') + '</td><td class="small">' + who(r) + '</td>' + acts('records', r.__id) + '</tr>';
       }).join('') + '</table>';
     }
     if (phs.length) {
       h += '<h3 style="margin:12px 0 8px;font-size:15px">รูป (' + phs.length + ')</h3><table class="tbl"><tr><th>รูป</th><th>เดือน</th><th>ลบโดย</th><th></th></tr>' + phs.map(function (p) {
-        return '<tr><td><img src="' + esc(p.thumb || '') + '" style="height:46px;border-radius:4px"></td><td>' + esc(RE.mkLabel(p.mk)) + '</td><td class="small">' + who(p) + '</td><td class="row" style="justify-content:flex-end"><button class="btn btn-sm" data-trs="photos:' + esc(p.__id) + '">กู้คืน</button><button class="btn btn-sm btn-danger" data-trd="photos:' + esc(p.__id) + '">ลบจริง</button></td></tr>';
+        return '<tr><td><img src="' + esc(p.thumb || '') + '" style="height:46px;border-radius:4px"></td><td>' + esc(RE.mkLabel(p.mk)) + '</td><td class="small">' + who(p) + '</td>' + acts('photos', p.__id) + '</tr>';
       }).join('') + '</table>';
     }
     return h;
