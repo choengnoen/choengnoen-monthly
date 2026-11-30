@@ -83,7 +83,8 @@
   function planOf(fy) { return S.plans.find(function (p) { return p.__id === String(fy); }) || null; }
   function validChoice(c, n) { return n > 0 && c != null && c !== '' && Number(c) < RE.templates(n).length ? Number(c) : null; }
   function photoSpec(p) { return { id: p.id || p.__id, w: p.w, h: p.h, fx: p.fx, fy: p.fy, z: p.z }; }
-  function problems() { return S.probDraft || rep().problems || []; }
+  // ร่างเรื่องปัญหาใช้ได้เฉพาะเดือนที่พิมพ์ (probDraftMk) — เปลี่ยนเดือนแล้วไม่เอาร่างเดือนอื่นมาแสดง/บันทึก
+  function problems() { return (S.probDraft && S.probDraftMk === S.mk) ? S.probDraft : rep().problems || []; }
   // รายการสไลด์รายรหัสงาน — กลุ่มงาน (21100 – 21600) ที่ติ๊ก "รวมเป็นสไลด์เดียว" ไว้ในรายงานเดือนนี้ (rep().merge)
   // และมีรหัสย่อย ≥ 2 รหัส จะรวมเป็น 1 สไลด์ (รหัส = รหัสกลุ่ม, ช่องรูป = work:<รหัสกลุ่ม>) ไม่รวมงานที่ไม่ทำสไลด์
   function slideAggs(aggs) {
@@ -99,8 +100,8 @@
     });
     return out;
   }
-  async function saveReport(patch) {
-    await FBL.set('reports', S.mk, Object.assign({}, patch, { updatedAt: FBL.nowIso(), updatedBy: FBL.user.name }), true);
+  async function saveReport(patch, mk) {
+    await FBL.set('reports', mk || S.mk, Object.assign({}, patch, { updatedAt: FBL.nowIso(), updatedBy: FBL.user.name }), true);
   }
 
   /* ======================================================================
@@ -339,7 +340,8 @@
     const panel = $('[data-panel="' + S.tab + '"]');
     // กำลังแก้ราคาต่อหน่วยอยู่ ก็ไม่วาดทับ (ค่าที่พิมพ์ค้างไว้ไม่หาย)
     if ((ae && panel && panel.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) || (panel && $('#upBody.editing', panel))) { renderHeader(); refreshPreviews(); return; }
-    if (S.tab === 'cover' && !savingProblems) S.probDraft = null;
+    // ยังมีข้อความรอบันทึก/กำลังบันทึก = เก็บร่างไว้ก่อน
+    if (S.tab === 'cover' && !probPending && !probSaving) S.probDraft = null;
     renderAll();
   }, 120);
 
@@ -353,7 +355,7 @@
     renderAll();
     window.scrollTo(0, 0);
   };
-  $('#monthSel').onchange = function () { S.mk = this.value; lsSet('cn-monthly-mk', S.mk); S.pending = null; S.probDraft = null; renderAll(); };
+  $('#monthSel').onchange = function () { flushProblems(); S.mk = this.value; lsSet('cn-monthly-mk', S.mk); S.pending = null; S.probDraft = null; renderAll(); };
   $('#newMonthBtn').onclick = newMonth;
   $('#firstMonthBtn').onclick = newMonth;
   $('#logoutBtn').onclick = function () { FBL.logout().catch(function (e) { toast(FBL.errorText(e), 'err'); }); };
@@ -1372,21 +1374,48 @@
       const f = el.getAttribute('data-tf');
       pt[f] = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value;
     }
-    S.probDraft = list;
+    setProbDraft(list);
     renderProblemPreviews();
     const h3 = $('h3', box);
     if (h3) h3.textContent = 'เรื่องที่ ' +(list.indexOf(pr) + 1) + ': ' + RE.problemTitles(pr)[0];
-    saveProblemsLater();
+    saveProblemsLater(list);
   }
-  let savingProblems = false;
-  const saveProblemsLater = debounce(function () { saveProblems(S.probDraft, false); }, 800);
+  /* ---------------- บันทึกเรื่องปัญหา ----------------
+     ข้อความที่รอบันทึกต้องจำ "เดือน + รายการ" ไว้ตั้งแต่ตอนพิมพ์ ห้ามไปอ่าน S.mk / S.probDraft ตอนครบเวลา
+     (ระหว่างรออาจเปลี่ยนเดือนหรือร่างถูกล้าง ทำให้บันทึกค่าว่างทับข้อมูลเดิม) */
+  let probPending = null;   // { mk, list } พิมพ์แล้วรอบันทึก
+  let probTimer = null;
+  let probSaving = 0;       // จำนวนการบันทึกที่ยังไม่เสร็จ
+  function setProbDraft(list) { S.probDraft = list; S.probDraftMk = S.mk; }
+  function saveProblemsLater(list) {
+    if (probPending && probPending.mk !== S.mk) flushProblems();
+    clearTimeout(probTimer);
+    probPending = { mk: S.mk, list: list };
+    probTimer = setTimeout(flushProblems, 800);
+  }
+  function flushProblems() {
+    clearTimeout(probTimer);
+    const p = probPending;
+    probPending = null;
+    return p ? writeProblems(p.mk, p.list) : Promise.resolve();
+  }
+  function writeProblems(mk, list) {
+    probSaving++;
+    return run(function () {
+      if (!Array.isArray(list)) throw new Error('ไม่ได้บันทึกเรื่องปัญหา เพราะข้อมูลไม่ครบ — กรุณารีเฟรชหน้าแล้วลองใหม่');
+      return saveReport({ problems: list }, mk);
+    }).then(function () { probSaving--; });
+  }
+  // บันทึกทันที (เพิ่ม/ลบเรื่องหรือจุด) — รายการนี้ใหม่กว่าที่รอบันทึกอยู่ จึงยกเลิกตัวที่รอ
   function saveProblems(list, rerender) {
-    S.probDraft = list;
-    savingProblems = true;
-    saveProblemsLater.flush();
-    return run(function () { return saveReport({ problems: list }); }).then(function () {
-      savingProblems = false;
-      if (rerender) { S.probDraft = null; renderCover(); }
+    clearTimeout(probTimer);
+    probPending = null;
+    setProbDraft(list);
+    const mk = S.mk;
+    return writeProblems(mk, list).then(function () {
+      if (!rerender) return;
+      if (!probPending) S.probDraft = null;
+      renderCover();
     });
   }
   function liveCover() {
