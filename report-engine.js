@@ -1392,8 +1392,10 @@
     const needH = function (size) { return pts.reduce(function (m, p) { return Math.max(m, capLines(p.caption, size) * size / 72 * LH + 0.1); }, 0); };
     while (capSize > SOFT_SIZE && needH(capSize) > CAP_SOFT) capSize--;
     while (capSize > MIN_SIZE && needH(capSize) > CAP_MAX) capSize--;
-    const capH = Math.min(CAP_MAX, Math.max(CAP_H, needH(capSize)));
-    const photoY = CAP_Y + capH + 0.15;
+    // รูปอยู่ตำแหน่งและขนาดคงที่ (เริ่มคิดที่ 1.75 สูงข้อความอย่างน้อย 1.5) ; ข้อความอยู่กึ่งกลางช่องว่างระหว่างหัวเรื่องกับรูป
+    const textH = Math.min(CAP_MAX, Math.max(CAP_H, needH(capSize)));
+    const photoY = Math.max(1.75, CAP_Y) + Math.max(1.5, textH) + 0.15;
+    const capH = photoY - 0.15 - CAP_Y;
     pts.forEach(function (pt, i) {
       const x = X0 + i * (cw + gap);
       const cap = { type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: true, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 };
