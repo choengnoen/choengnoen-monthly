@@ -239,6 +239,17 @@ table.tbl-rec tbody td.c-total{background:#fffaf0;box-shadow:none}
 .seg button{border:0;background:transparent;font-family:'Kanit',sans-serif;font-size:12.5px;font-weight:600;color:#5b6b7d;padding:5px 13px;border-radius:8px;cursor:pointer;white-space:nowrap}
 .seg button:hover{color:var(--navy-900)}
 .seg button.on{background:#fff;color:var(--navy-900);box-shadow:0 1px 3px rgba(10,37,64,.16)}
+/* แท็บ ④: แท็บย่อย แผน-ผล / ราคาต่อหน่วย และตารางราคาแขวง */
+.seg.plan-sub{display:flex;width:max-content;max-width:100%;margin:0 auto 16px;background:#e4eaf2;padding:4px;border-radius:12px}
+.seg.plan-sub button{font-size:14px;padding:8px 26px;border-radius:9px}
+.seg.plan-sub button.on{background:var(--navy-800);color:#fff}
+table.tbl-price{table-layout:fixed;width:100%}
+table.tbl-price .c-code{width:110px} table.tbl-price .c-unit{width:130px} table.tbl-price .c-price{width:160px;text-align:right} table.tbl-price .c-del{width:52px}
+table.tbl-price td{padding:5px 8px;vertical-align:middle}
+table.tbl-price td.up-name{overflow-wrap:anywhere}
+table.tbl-price input.num{text-align:right;font-variant-numeric:tabular-nums}
+table.tbl-price td.up-del{text-align:center}
+@media (max-width:640px){table.tbl-price{table-layout:auto;min-width:560px}.tbl-wrap:has(.tbl-price){overflow-x:auto}.seg.plan-sub button{padding:8px 16px}}
 /* โทนที่เลือก: ฟ้าน้ำเงิน — หัวตารางเข้มที่เดียว */
 [data-tbl]{--th-bg:#1c4b73;--zebra:#eef5fc;--hov:#dcebfa;--ft-bg:#e3eefa;--code-bg:#dbe8f6;--code-fg:#123a5e}
 [data-tbl] .tbl-wrap:has(.tbl-sum){overflow:hidden;border:1px solid #cfd9e5;border-radius:14px;background:#fff;box-shadow:0 2px 10px rgba(10,37,64,.07)}

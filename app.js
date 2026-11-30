@@ -1060,18 +1060,75 @@
     $$('[data-pg]', p).forEach(function (i) { base.groups[i.getAttribute('data-pg')] = numIn(i.value); });
     $$('[data-cg]', p).forEach(function (i) { base.carryGroups[i.getAttribute('data-cg')] = numIn(i.value); });
     base.carryMk = $('#carryMk').value;
-    if ($('#unitPrices')) base.unitPrices = RE.parseUnitPrices($('#unitPrices').value).prices;
+    if ($('#upBody')) { const u = readUnitPrices(); if (!u.bad.length) base.unitPrices = u.prices; }
     return base;
   }
-  // มีบรรทัดราคาแขวงที่อ่านไม่ได้ → ไม่บันทึก (ไม่ให้บรรทัดนั้นหายเงียบ ๆ)
+  /* ---------- แท็บย่อย "ราคาต่อหน่วย" (ราคาต่อหน่วยของแขวง รายปีงบ) ---------- */
+  // อ่านตาราง → { prices, bad: [ข้อความแถวที่ยังไม่ครบ/ซ้ำ] } · แถวว่างทั้งแถวข้ามไป
+  function readUnitPrices() {
+    const out = { prices: {}, bad: [] };
+    $$('#upBody tr').forEach(function (tr, i) {
+      const v = ['code', 'unit', 'price'].map(function (k) { return $('[data-up="' + k + '"]', tr).value.trim(); });
+      if (!v.join('')) return;
+      const code = v[0], unit = v[1].replace(/\s/g, ''), price = numIn(v[2]);
+      const key = code + (unit ? '|' + unit : '');
+      if (!/^\d{5}$/.test(code) || !(price > 0)) out.bad.push('แถวที่ ' + (i + 1) + ' กรอกรหัสงาน 5 หลักและราคาให้ครบ');
+      else if (out.prices[key]) out.bad.push('แถวที่ ' + (i + 1) + ' ซ้ำ: ' + code + ' ' + unit);
+      else out.prices[key] = price;
+    });
+    return out;
+  }
+  // มีแถวที่อ่านไม่ได้ → ไม่บันทึก (ไม่ให้แถวนั้นหายเงียบ ๆ)
   function unitPricesOk() {
-    const el = $('#unitPrices');
-    const bad = el ? RE.parseUnitPrices(el.value).bad : [];
-    if (bad.length) toast('ราคาแขวงอ่านไม่ได้: ' + bad.slice(0, 3).join(' · ') + ' (ใช้รูปแบบ รหัสงาน หน่วย ราคา)', 'err', 7000);
+    const bad = $('#upBody') ? readUnitPrices().bad : [];
+    if (bad.length) toast('ราคาต่อหน่วย: ' + bad.slice(0, 3).join(' · '), 'err', 7000);
     return !bad.length;
   }
-  function unitPricesText(prices) {
-    return Object.keys(prices || {}).sort().map(function (k) { return k.replace('|', ' ') + ' ' + RE.fmt(prices[k]); }).join('\n');
+  function workName(code) {
+    try { const wc = window.CNMaster && CNMaster.findWorkCode && CNMaster.findWorkCode(code); if (wc && wc.name) return String(wc.name).trim(); } catch (e) { /* ใช้ชื่อสำรอง */ }
+    const r = S.records.find(function (x) { return x.code === code; });
+    return RE.SHORT_NAMES[code] || (r ? r.name : '');
+  }
+  function unitPriceRow(code, unit, price, can) {
+    const dis = can ? '' : ' disabled';
+    return '<tr><td><input type="text" inputmode="numeric" maxlength="5" data-up="code" aria-label="รหัสงาน" value="' + esc(code) + '"' + dis + '></td>' +
+      '<td class="up-name">' + esc(workName(code)) + '</td>' +
+      '<td><input type="text" data-up="unit" aria-label="หน่วย" value="' + esc(unit) + '"' + dis + '></td>' +
+      '<td><input type="text" inputmode="decimal" class="num" data-up="price" aria-label="ราคาต่อหน่วย" value="' + esc(fmtIn(price)) + '"' + dis + '></td>' +
+      '<td class="up-del">' + (can ? '<button type="button" class="btn-trash" data-updel title="ลบแถวนี้" aria-label="ลบแถวนี้">✕</button>' : '') + '</td></tr>';
+  }
+  function unitPriceRows(prices, can) {
+    return Object.keys(prices || {}).sort().map(function (k) { const p = k.split('|'); return unitPriceRow(p[0], p[1] || '', prices[k], can); }).join('');
+  }
+  function unitPriceCard(fy, plan, can) {
+    return '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>ราคาต่อหน่วยของแขวง ปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
+      (can ? '<button type="button" class="btn" id="upPaste">วางหลายรายการ</button><button type="button" class="btn btn-primary" id="savePrices">บันทึกราคา</button>' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') + '</div>' +
+      '<div class="tbl-wrap"><table class="tbl tbl-price"><thead><tr><th class="c-code">รหัสงาน</th><th>ชื่องาน</th><th class="c-unit">หน่วย</th><th class="c-price">บาท / หน่วย</th><th class="c-del"></th></tr></thead>' +
+      '<tbody id="upBody">' + unitPriceRows(plan.unitPrices, can) + '</tbody></table></div>' +
+      (can ? '<div style="margin-top:12px"><button type="button" class="btn" id="upAdd">+ เพิ่มรายการ</button></div>' : '') + '</div>';
+  }
+  function bindUnitPrices() {
+    const body = $('#upBody');
+    body.oninput = function (e) {
+      if (e.target.getAttribute('data-up') === 'code') $('.up-name', e.target.closest('tr')).textContent = workName(e.target.value.trim());
+    };
+    body.onclick = function (e) { const b = e.target.closest('[data-updel]'); if (b) b.closest('tr').remove(); };
+    if ($('#upAdd')) $('#upAdd').onclick = function () {
+      body.insertAdjacentHTML('beforeend', unitPriceRow('', '', '', true));
+      $('[data-up="code"]', body.lastElementChild).focus();
+    };
+    if ($('#upPaste')) $('#upPaste').onclick = async function () {
+      const cur = readUnitPrices().prices;
+      const text = Object.keys(cur).sort().map(function (k) { return k.replace('|', ' ') + ' ' + RE.fmt(cur[k]); }).join('\n');
+      const v = await modal({ title: 'วางหลายรายการ', wide: true, ok: 'ใส่ในตาราง',
+        html: '<label class="f" for="upText">บรรทัดละ: รหัสงาน หน่วย ราคา</label><textarea id="upText" rows="14">' + esc(text) + '</textarea>',
+        read: function (bg) { return { text: $('#upText', bg).value }; } });
+      if (!v) return;
+      const r = RE.parseUnitPrices(v.text);
+      if (r.bad.length) { toast('อ่านไม่ได้: ' + r.bad.slice(0, 3).join(' · '), 'err', 7000); return; }
+      body.innerHTML = unitPriceRows(r.prices, true);
+      toast('ใส่ในตารางแล้ว ' + Object.keys(r.prices).length + ' รายการ — กด "บันทึกราคา"', 'ok', 6000);
+    };
   }
   function numIn(v) { const n = Number(String(v).replace(/,/g, '')); return isFinite(n) ? n : 0; }
   function renderPlan() {
@@ -1083,7 +1140,11 @@
     const months = RE.fyMonths(fy);
     const carryIdx = plan.carryMk ? RE.fyIndex(plan.carryMk) : -1;
     const cum = RE.cumulative(plan, S.records, S.mk);
-    let h = '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>แผนงบประมาณบำรุงปกติ ปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
+    const sub = S.planSub === 'price' ? 'price' : 'plan';
+    const subBtn = function (k, t) { return '<button type="button" data-subtab="' + k + '"' + (sub === k ? ' class="on"' : '') + ' aria-pressed="' + (sub === k) + '">' + t + '</button>'; };
+    let h = '<div class="seg plan-sub">' + subBtn('plan', 'แผน-ผล') + subBtn('price', 'ราคาต่อหน่วย') + '</div>' +
+      '<div data-sub="plan"' + (sub === 'plan' ? '' : ' class="hidden"') + '>' +
+      '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>แผนงบประมาณบำรุงปกติ ปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
       (can ? '<button class="btn btn-primary" id="savePlan">บันทึกแผน</button>' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') + '</div>' +
       '<div><h3 style="margin-bottom:8px">แผนและผลตามกลุ่มงาน</h3><div class="tbl-wrap"><table class="tbl tbl-plan"><colgroup><col class="c1"><col><col><col></colgroup><tr><th>กลุ่มงาน</th><th class="num">แผน (บาท)</th><th class="num">ผลสะสมยกมา</th><th class="num">ผลสะสม ณ ' + esc(RE.mkShort(S.mk)) + '</th></tr>';
     RE.GROUPS.forEach(function (g) {
@@ -1094,33 +1155,46 @@
     });
     h += '<tr class="tot"><td>รวม</td><td class="num" id="planTot">' + RE.fmt(cum.planTotal) + '</td><td></td><td class="num"><span class="res-box" id="resTot">' + RE.fmt(cum.resultTotal) + '</span></td></tr></table></div>' +
       '<div style="margin-top:14px"><label class="f">ข้อมูลก่อนเริ่มใช้ระบบนี้: มีผลสะสมจากระบบแขวงถึงเดือน</label><select id="carryMk" class="carry-sel"' + dis + '><option value="">ไม่มี — เริ่มใช้ระบบตั้งแต่ ต.ค. (ต้นปีงบ)</option>' +
-      months.map(function (m) { return '<option value="' + m + '"' + (m === plan.carryMk ? ' selected' : '') + '>' + RE.mkLabel(m) + '</option>'; }).join('') + '</select></div>' +
-      '<div style="margin-top:14px"><label class="f" for="unitPrices">ราคาต่อหน่วยของแขวง (บรรทัดละ: รหัสงาน หน่วย ราคา)</label><textarea id="unitPrices" rows="10" style="max-width:360px" placeholder="21114 ตร.ม. 1,258.58"' + dis + '>' + esc(unitPricesText(plan.unitPrices)) + '</textarea></div></div></div>' +
+      months.map(function (m) { return '<option value="' + m + '"' + (m === plan.carryMk ? ' selected' : '') + '>' + RE.mkLabel(m) + '</option>'; }).join('') + '</select></div></div></div>' +
       // ตัวอย่าง 3 หน้าเรียงบนลงล่าง (ตามลำดับในไฟล์ PowerPoint) — ภาพใหญ่ ตรวจง่าย
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 1: สรุปผลงานบำรุงปกติ ประจำเดือน</h3><div id="planPrev0"></div></div>' +
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 2: แผน-ผล ตามรหัสงาน</h3><div id="planPrev1"></div>' +
       '<div style="margin-top:12px"><button class="btn btn-pmgr" id="planBannerBtn" title="เปลี่ยนรูปแบนเนอร์ด้านล่างของหน้านี้ และเลือกจุดกึ่งกลางของรูป (ลบรูปที่เลือก = กลับไปใช้รูปเดิมของระบบ)">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน' + (photosOf('planbanner').length ? ' (เปลี่ยนรูปแล้ว)' : '') + '</button></div></div>' +
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 3: ความก้าวหน้าการใช้งบประมาณ</h3><div id="planPrev2"></div>' +
       budgetBoxHtml(cum) +
-      '</div>';
+      '</div></div>' +
+      '<div data-sub="price"' + (sub === 'price' ? '' : ' class="hidden"') + '>' + unitPriceCard(fy, plan, can) + '</div>';
     p.innerHTML = h;
+    // สลับแท็บย่อยโดยไม่วาดใหม่ — ค่าที่พิมพ์ค้างไว้ทั้งสองแท็บไม่หาย
+    $$('[data-subtab]', p).forEach(function (b) {
+      b.onclick = function () {
+        S.planSub = b.getAttribute('data-subtab');
+        $$('[data-subtab]', p).forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+        $$('[data-sub]', p).forEach(function (x) { x.classList.toggle('hidden', x.getAttribute('data-sub') !== S.planSub); });
+      };
+    });
+    bindUnitPrices();
     bindBudgetBox(p);
     $('#planBannerBtn').onclick = function () { openPhotoMgr('planbanner', 'จัดการรูปแบนเนอร์ หน้าแผน-ผล', function () { return { name: '' }; }); };
     const savePct = debounce(function () { run(function () { return saveReport({ budgetPct: budgetPct() }); }); }, 700);
     $('#budgetPctPlan').addEventListener('input', savePct);
     $('#budgetPctResult').addEventListener('input', savePct);
     renderPlanPreview();
-    p.oninput = function () { renderPlanPreview(); };
+    p.oninput = function (e) { if (!e.target.closest('[data-sub="price"]')) renderPlanPreview(); };
     $('#carryMk').onchange = function () {
       if (!unitPricesOk()) { this.value = plan.carryMk || ''; return; }
       const d = readPlanForm(fy);
       run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }).then(renderPlan);
     };
-    if ($('#savePlan')) $('#savePlan').onclick = function () {
-      if (!unitPricesOk()) return;
-      const d = readPlanForm(fy);
-      run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }, 'บันทึกแผนแล้ว').then(renderPlan);
+    const save = function (okMsg) {
+      return function () {
+        if (!unitPricesOk()) return;
+        const d = readPlanForm(fy);
+        run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }, okMsg).then(renderPlan);
+      };
     };
+    if ($('#savePlan')) $('#savePlan').onclick = save('บันทึกแผนแล้ว');
+    if ($('#savePrices')) $('#savePrices').onclick = save('บันทึกราคาแล้ว');
   }
   // นำเข้ารายงานแผน-ผลของแขวง: แผน → แผนรายกลุ่ม, ผล → "ผลสะสมยกมา" ถึงเดือนที่เลือกอยู่
   // (เดือนถัดไประบบคำนวณต่อจาก Export_CSV ที่นำเข้าในแท็บ ①)
