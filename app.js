@@ -431,7 +431,7 @@
     h += '</div>';
 
     const aggs = aggr(recs);
-    p.setAttribute('data-tbl', 'p'); // สไตล์ตาราง: แบบเดียวกับตารางอื่นในระบบ (หัวฟ้าอ่อน แถวขาว)
+    p.setAttribute('data-tbl', 'c'); // สไตล์ตาราง: รวม ฟ้าเข้ม-ตัวเลขทอง
     h += '<div class="card"><div class="card-head"><h2>สรุปตามรหัสงาน</h2></div>';
     if (!aggs.length) h += '<div class="empty">ยังไม่มีข้อมูลของเดือนนี้ — นำเข้าไฟล์ CSV ด้านบน</div>';
     else {
