@@ -305,9 +305,25 @@
       if (both.length) W('แรงงาน ' + both.length + ' คน (เช่น ' + both[0].name + ') ลงเวลาใน "' + (o.file || 'รายการเดิม') + '" วันเดียวกัน รวมเกิน 8 ชม.');
     });
 
-    // Unit Cost เทียบเดือนก่อน ๆ (รหัสงานเดียวกัน)
-    const hist = (ctx.existing || []).filter(function (x) { return x.code === rec.code && x.mk !== ctx.mk && x.qty > 0; });
-    if (hist.length >= 2 && rec.qty > 0) {
+    // Unit Cost: มีราคาต่อหน่วยของแขวง → เทียบยอดรวมทั้งเดือนของรหัสงาน (เตือนครั้งเดียวที่ไฟล์แรกของรหัส)
+    // ไม่ได้กรอกราคา → เทียบรายรายการกับค่าเฉลี่ยเดือนก่อน ๆ แบบเดิม
+    const unitOf = ctx.unitOf || function () { return ''; };
+    const unit = unitOf(rec);
+    const price = RE.unitPrice(ctx.unitPrices, rec.code, unit);
+    const hist = price ? [] : (ctx.existing || []).filter(function (x) { return x.code === rec.code && x.mk !== ctx.mk && x.qty > 0; });
+    if (price) {
+      const same = function (x) { return x.code === rec.code && x.mk === ctx.mk && unitOf(x) === unit; };
+      const sameCode = (ctx.batch || [rec]).filter(same);
+      if (sameCode[0] === rec) {
+        const seen = {};
+        sameCode.forEach(function (b) { seen[RE.recordId(ctx.mk, b)] = b; });   // ไฟล์ซ้ำ/นำเข้าทับ นับครั้งเดียว
+        (ctx.existing || []).forEach(function (x) { if (same(x) && !seen[x.__id]) seen[x.__id] = x; });
+        const all = Object.keys(seen).map(function (k) { return seen[k]; });
+        const qty = RE.sumBy(all, 'qty');
+        const uc = qty > 0 ? RE.sumBy(all, 'total') / qty : 0;
+        if (uc > 0 && (uc > price * 2.5 || uc < price / 2.5)) W('Unit Cost รหัส ' + rec.code + ' ทั้งเดือน ' + RE.fmt(uc) + ' บาท/หน่วย ' + (uc > price ? 'สูง' : 'ต่ำ') + 'กว่าราคาแขวงมาก (ราคาแขวง ' + RE.fmt(price) + (unit ? ' บาท/' + unit : '') + ')');
+      }
+    } else if (hist.length >= 2 && rec.qty > 0) {
       const avg = hist.reduce(function (s, x) { return s + x.total; }, 0) / hist.reduce(function (s, x) { return s + x.qty; }, 0);
       const uc = rec.total / rec.qty;
       if (avg > 0 && (uc > avg * 2.5 || uc < avg / 2.5)) W('Unit Cost ' + RE.fmt(uc) + ' บาท/หน่วย ' + (uc > avg ? 'สูง' : 'ต่ำ') + 'ผิดปกติ (เฉลี่ยเดือนก่อน ๆ ' + RE.fmt(avg) + ')');
@@ -316,6 +332,23 @@
   };
   function thDate(iso) { const p = iso.split('-'); return Number(p[2]) + ' ' + RE.MONTHS_SHORT[Number(p[1]) - 1]; }
   RE.thDate = thDate;
+
+  // ราคาต่อหน่วยของแขวง: ข้อความบรรทัดละ "รหัสงาน หน่วย ราคา" (ไม่ใส่หน่วย = ใช้กับทุกหน่วยของรหัสนั้น · วางจาก Excel ได้)
+  // → { prices: { 'รหัส' หรือ 'รหัส|หน่วย': ราคา }, bad: [บรรทัดที่อ่านไม่ได้] }
+  RE.parseUnitPrices = function (text) {
+    const out = { prices: {}, bad: [] };
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      if (!line.trim()) return;
+      const m = line.trim().match(/^(\d{5})\s+(?:([^\d\s]\S*)\s+)?(\d[\d,]*(?:\.\d+)?)$/);
+      const v = m ? num(m[3]) : 0;
+      if (v > 0) out.prices[m[1] + (m[2] ? '|' + m[2] : '')] = v; else out.bad.push(line.trim());
+    });
+    return out;
+  };
+  RE.unitPrice = function (prices, code, unit) {
+    const p = prices || {};
+    return Number(p[code + '|' + String(unit || '').replace(/\s/g, '')]) || Number(p[code]) || 0;
+  };
 
   /* ---------------- สายทาง / ตอนควบคุม ---------------- */
   RE.sectionName = function (route, ctrl, kmM) {

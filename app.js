@@ -547,7 +547,8 @@
     }
     const batch = rows.filter(function (r) { return r.rec; }).map(function (r) { return r.rec; });
     rows.forEach(function (r) {
-      if (r.rec) r.issues = RE.validate(r.rec, { mk: S.mk, existing: S.records, batch: batch });
+      if (r.rec) r.issues = RE.validate(r.rec, { mk: S.mk, existing: S.records, batch: batch, unitPrices: (planOf(RE.fyOf(S.mk)) || {}).unitPrices,
+        unitOf: function (x) { return unitOfRec(x.__id ? x : { __id: RE.recordId(S.mk, x), code: x.code }); } });
       r.level = r.issues.some(function (s) { return s.level === 'error'; }) ? 'error' : r.issues.some(function (s) { return s.level === 'warn'; }) ? 'warn' : r.issues.length ? 'info' : 'ok';
     });
     rows.sort(function (a, b) { const o = { error: 0, warn: 1, info: 2, ok: 3 }; return o[a.level] - o[b.level]; });
@@ -1059,7 +1060,18 @@
     $$('[data-pg]', p).forEach(function (i) { base.groups[i.getAttribute('data-pg')] = numIn(i.value); });
     $$('[data-cg]', p).forEach(function (i) { base.carryGroups[i.getAttribute('data-cg')] = numIn(i.value); });
     base.carryMk = $('#carryMk').value;
+    if ($('#unitPrices')) base.unitPrices = RE.parseUnitPrices($('#unitPrices').value).prices;
     return base;
+  }
+  // มีบรรทัดราคาแขวงที่อ่านไม่ได้ → ไม่บันทึก (ไม่ให้บรรทัดนั้นหายเงียบ ๆ)
+  function unitPricesOk() {
+    const el = $('#unitPrices');
+    const bad = el ? RE.parseUnitPrices(el.value).bad : [];
+    if (bad.length) toast('ราคาแขวงอ่านไม่ได้: ' + bad.slice(0, 3).join(' · ') + ' (ใช้รูปแบบ รหัสงาน หน่วย ราคา)', 'err', 7000);
+    return !bad.length;
+  }
+  function unitPricesText(prices) {
+    return Object.keys(prices || {}).sort().map(function (k) { return k.replace('|', ' ') + ' ' + RE.fmt(prices[k]); }).join('\n');
   }
   function numIn(v) { const n = Number(String(v).replace(/,/g, '')); return isFinite(n) ? n : 0; }
   function renderPlan() {
@@ -1082,7 +1094,8 @@
     });
     h += '<tr class="tot"><td>รวม</td><td class="num" id="planTot">' + RE.fmt(cum.planTotal) + '</td><td></td><td class="num"><span class="res-box" id="resTot">' + RE.fmt(cum.resultTotal) + '</span></td></tr></table></div>' +
       '<div style="margin-top:14px"><label class="f">ข้อมูลก่อนเริ่มใช้ระบบนี้: มีผลสะสมจากระบบแขวงถึงเดือน</label><select id="carryMk" class="carry-sel"' + dis + '><option value="">ไม่มี — เริ่มใช้ระบบตั้งแต่ ต.ค. (ต้นปีงบ)</option>' +
-      months.map(function (m) { return '<option value="' + m + '"' + (m === plan.carryMk ? ' selected' : '') + '>' + RE.mkLabel(m) + '</option>'; }).join('') + '</select></div></div></div>' +
+      months.map(function (m) { return '<option value="' + m + '"' + (m === plan.carryMk ? ' selected' : '') + '>' + RE.mkLabel(m) + '</option>'; }).join('') + '</select></div>' +
+      '<div style="margin-top:14px"><label class="f" for="unitPrices">ราคาต่อหน่วยของแขวง (บรรทัดละ: รหัสงาน หน่วย ราคา)</label><textarea id="unitPrices" rows="10" style="max-width:360px" placeholder="21114 ตร.ม. 1,258.58"' + dis + '>' + esc(unitPricesText(plan.unitPrices)) + '</textarea></div></div></div>' +
       // ตัวอย่าง 3 หน้าเรียงบนลงล่าง (ตามลำดับในไฟล์ PowerPoint) — ภาพใหญ่ ตรวจง่าย
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 1: สรุปผลงานบำรุงปกติ ประจำเดือน</h3><div id="planPrev0"></div></div>' +
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 2: แผน-ผล ตามรหัสงาน</h3><div id="planPrev1"></div>' +
@@ -1099,10 +1112,12 @@
     renderPlanPreview();
     p.oninput = function () { renderPlanPreview(); };
     $('#carryMk').onchange = function () {
+      if (!unitPricesOk()) { this.value = plan.carryMk || ''; return; }
       const d = readPlanForm(fy);
       run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }).then(renderPlan);
     };
     if ($('#savePlan')) $('#savePlan').onclick = function () {
+      if (!unitPricesOk()) return;
       const d = readPlanForm(fy);
       run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }, 'บันทึกแผนแล้ว').then(renderPlan);
     };
