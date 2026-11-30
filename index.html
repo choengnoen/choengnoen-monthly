@@ -472,16 +472,28 @@ table.pend tr.skip td:last-child{opacity:1}
 .thumb .bar{display:flex;gap:2px;padding:4px;justify-content:space-between;align-items:center}
 .thumb .bar .muted{font-size:11px;white-space:nowrap}
 .thumb .flags{padding:0 5px 4px;color:var(--amber);font-weight:600;min-height:4px}
+.thumb .bar .btn-icon.on{color:var(--blue);border-color:var(--blue)}
+/* ครอบตัดรูป */
+.crop-stage{position:relative;margin:0 auto;background-size:100% 100%;overflow:hidden;touch-action:none;user-select:none;cursor:crosshair;border-radius:6px}
+.crop-box{position:absolute;box-shadow:0 0 0 9999px rgba(7,27,48,.58);outline:2px solid #fff;cursor:move}
+.crop-box i{position:absolute;width:24px;height:24px;border:5px solid #fff;box-sizing:border-box;filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}
+.crop-box i[data-h="tl"]{left:0;top:0;border-right:0;border-bottom:0;cursor:nwse-resize}
+.crop-box i[data-h="tr"]{right:0;top:0;border-left:0;border-bottom:0;cursor:nesw-resize}
+.crop-box i[data-h="bl"]{left:0;bottom:0;border-right:0;border-top:0;cursor:nesw-resize}
+.crop-box i[data-h="br"]{right:0;bottom:0;border-left:0;border-top:0;cursor:nwse-resize}
+.crop-tools{display:flex;gap:10px;align-items:center;margin-top:12px}
+.crop-tools input[type=range]{flex:1}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
 .kv div:nth-child(odd){color:var(--ink-soft)}
 .kv div:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
 
 /* ปัญหา */
-.prob{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px;background:#fcfdfe}
-.prob-h{display:flex;gap:10px;align-items:center;margin-bottom:6px}
-.prob-h h3{flex:1;margin:0;font-size:15px}
-.prob input,.prob select{padding:5px 8px;font-size:13.5px}
-.prob label.f{font-size:12px;margin-bottom:2px}
+/* การ์ดเรื่องปัญหา = แบบเดียวกับการ์ดรายรหัสงาน (.work: สไลด์ซ้าย ช่องกรอกขวา) */
+.prob-prev{display:grid;gap:12px;min-width:0}
+.prob-prev .slide{cursor:zoom-in}
+.prob-side .pf-head{grid-template-columns:120px minmax(0,1fr)}
+.prob-side .pf-head>div:nth-child(3){grid-column:1/-1}
+.prob-side .pt:first-of-type{margin-top:12px}
 .pt{border-top:1px dashed var(--line);padding-top:8px;margin-top:8px}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 .fgrid .w2{grid-column:span 2}

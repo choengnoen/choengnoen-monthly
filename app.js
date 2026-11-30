@@ -82,7 +82,7 @@
   function emblem() { return (window.CNMaster && CNMaster.EMBLEM_URL) || ''; }
   function planOf(fy) { return S.plans.find(function (p) { return p.__id === String(fy); }) || null; }
   function validChoice(c, n) { return n > 0 && c != null && c !== '' && Number(c) < RE.templates(n).length ? Number(c) : null; }
-  function photoSpec(p) { return { id: p.id || p.__id, w: p.w, h: p.h, fx: p.fx, fy: p.fy }; }
+  function photoSpec(p) { return { id: p.id || p.__id, w: p.w, h: p.h, fx: p.fx, fy: p.fy, z: p.z }; }
   function problems() { return S.probDraft || rep().problems || []; }
   // รายการสไลด์รายรหัสงาน — กลุ่มงาน (21100 – 21600) ที่ติ๊ก "รวมเป็นสไลด์เดียว" ไว้ในรายงานเดือนนี้ (rep().merge)
   // และมีรหัสย่อย ≥ 2 รหัส จะรวมเป็น 1 สไลด์ (รหัส = รหัสกลุ่ม, ช่องรูป = work:<รหัสกลุ่ม>) ไม่รวมงานที่ไม่ทำสไลด์
@@ -122,9 +122,12 @@
     return '<div class="el-text' + (e.wrap === false ? ' nw' : '') + '" style="' + pos(e) + st + '"><div style="text-align:' + (e.align || 'left') + ';width:100%">' + inner + '</div></div>';
   }
   function photoBg(url, pw, ph, e) {
-    const c = RE.cropRect(pw, ph, e.w / e.h, e.fx, e.fy, e.ct);
-    const bx = c.sw >= 0.9999 ? 0 : c.sx / (1 - c.sw) * 100, by = c.sh >= 0.9999 ? 0 : c.sy / (1 - c.sh) * 100;
-    return 'background-image:url(' + url + ');background-size:' + (100 / c.sw) + '% ' + (100 / c.sh) + '%;background-position:' + bx + '% ' + by + '%;';
+    const c = RE.cropRect(pw, ph, e.w / e.h, e.fx, e.fy, e.ct, e.z);
+    const near1 = function (v) { return Math.abs(1 - v) < 0.0001; };
+    const bx = near1(c.sw) ? 0 : c.sx / (1 - c.sw) * 100, by = near1(c.sh) ? 0 : c.sy / (1 - c.sh) * 100;
+    // ย่อจนเห็นทั้งรูป (sw/sh > 1) = ส่วนที่เหลือของกรอบเป็นสีขาว เหมือนในไฟล์ PowerPoint
+    return 'background-image:url(' + url + ');background-size:' + (100 / c.sw) + '% ' + (100 / c.sh) + '%;background-position:' + bx + '% ' + by + '%;' +
+      (c.sw > 1.0001 || c.sh > 1.0001 ? 'background-color:#fff;' : '');
   }
   function chartSvg(e) {
     if (e.kind === 'pie') {
@@ -635,6 +638,7 @@
         '<div class="bar"><button class="btn btn-icon" data-mv="-1" data-id="' + p.__id + '" data-slot="' + esc(slot) + '"' + (i ? '' : ' disabled') + ' title="เลื่อนไปก่อน">◀</button>' +
         '<span class="muted">' + esc(p.takenAt ? RE.thDate(p.takenAt.slice(0, 10).replace(/^(\d{4})/, function (y) { return String(Number(y) + 543); })) : '') + '</span>' +
         '<button class="btn btn-icon" data-mv="1" data-id="' + p.__id + '" data-slot="' + esc(slot) + '"' + (i < ph.length - 1 ? '' : ' disabled') + ' title="เลื่อนไปหลัง">▶</button>' +
+        '<button class="btn btn-icon' + (Number(p.z) > 1.001 ? ' on' : '') + '" data-crop="' + p.__id + '" title="ครอบตัดรูป" aria-label="ครอบตัดรูป">' + CROP_ICON + '</button>' +
         '<button class="btn btn-icon btn-danger" data-rm="' + p.__id + '" title="ลบรูป">✕</button></div></div>';
     }).join('') + '</div>';
   }
@@ -656,6 +660,9 @@
         run(function () { return FBL.commit(ops); });
       };
     });
+    $$('[data-crop]', root).forEach(function (b) {
+      b.onclick = function () { openCropper(b.getAttribute('data-crop')); };
+    });
     $$('[data-rm]', root).forEach(function (b) {
       b.onclick = async function () {
         if (await confirmBox('ลบรูปนี้?', '<p>ลบออกจากรายงาน (ย้ายไปถังขยะ — เจ้าของ/ผู้ดูแลตรวจก่อนลบจริง · รูปต้นฉบับในเครื่องเจ้าหน้าที่ไม่ได้รับผลกระทบ)</p>', 'ลบรูป', true))
@@ -663,6 +670,98 @@
       };
     });
   }
+  /* ---------- ครอบตัดรูป (แบบ PowerPoint: ลากกรอบเลื่อน · ลากมุมย่อ/ขยาย · แถบซูม) ----------
+     กรอบล็อกสัดส่วนตามช่องรูปในสไลด์ · เก็บเป็น fx/fy (จุดกึ่งกลางกรอบ) + z (ซูม) ในข้อมูลรูปเดิม
+     ใช้กับตัวอย่างสไลด์และไฟล์ PowerPoint ผ่าน RE.cropRect อยู่แล้ว (ไม่ตัดรูปต้นฉบับ แก้ใหม่ได้เสมอ) */
+  const CROP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M8 5v10a1 1 0 0 0 1 1h10"/><path d="M5 8h10a1 1 0 0 1 1 1v10"/></svg>';
+  // สัดส่วนช่องรูป (กว้าง/สูง) จากตัวอย่างสไลด์ที่แสดงอยู่ · หาไม่เจอ = 4:3
+  function photoCellAspect(id) {
+    const els = $$('.slide .el-photo[data-photo="' + id + '"]');
+    for (let i = 0; i < els.length; i++) {
+      const r = els[i].getBoundingClientRect();
+      if (r.width > 4 && r.height > 4) return r.width / r.height;
+    }
+    return 4 / 3;
+  }
+  function openCropper(id) {
+    const p = S.photos.find(function (x) { return x.__id === id; });
+    if (!p || !p.w || !p.h) { toast('ไม่พบข้อมูลขนาดรูป', 'err'); return; }
+    const ar = photoCellAspect(id), pw = p.w, ph = p.h;
+    const base = RE.cropRect(pw, ph, ar, 0.5, 0.5, 0, 1);   // กรอบใหญ่สุด (ซูม 1 = เต็มช่องพอดี)
+    const st = { z: Math.min(Math.max(Number(p.z) || 1, 1), RE.ZOOM_MAX), cx: p.fx == null ? 0.5 : p.fx, cy: p.fy == null ? 0.5 : p.fy };
+    const html = '<div class="crop-stage" style="background-image:url(' + p.thumb + ')"><div class="crop-box">' +
+      '<i data-h="tl"></i><i data-h="tr"></i><i data-h="bl"></i><i data-h="br"></i></div></div>' +
+      '<div class="crop-tools"><span class="small muted">ซูม</span><input type="range" min="1" max="' + RE.ZOOM_MAX + '" step="0.01" data-cz>' +
+      '<button type="button" class="btn btn-sm" data-creset>เต็มรูป</button></div>';
+    modal({ title: 'ครอบตัดรูป', html: html, ok: 'บันทึก', cancel: 'ยกเลิก', wide: true,
+      read: function () { return true; },
+      onOpen: function (bg) {
+        const stage = $('.crop-stage', bg), box = $('.crop-box', bg), zr = $('[data-cz]', bg);
+        // ขนาดพื้นที่แสดงรูปทั้งรูป: กว้างเต็มหน้าต่าง แต่สูงไม่เกิน 60% ของจอ (คงสัดส่วนรูป)
+        stage.style.aspectRatio = pw + ' / ' + ph;
+        stage.style.width = 'min(100%, calc(60vh * ' + (pw / ph).toFixed(4) + '))';
+        const cur = function () { return RE.cropRect(pw, ph, ar, st.cx, st.cy, 0, st.z); };
+        const draw = function () {
+          const c = cur();
+          st.cx = c.sx + c.sw / 2; st.cy = c.sy + c.sh / 2;   // จุดกึ่งกลางหลังดันกรอบให้อยู่ในรูป
+          box.style.left = c.sx * 100 + '%'; box.style.top = c.sy * 100 + '%';
+          box.style.width = c.sw * 100 + '%'; box.style.height = c.sh * 100 + '%';
+          zr.value = st.z;
+        };
+        draw();
+        zr.oninput = function () { st.z = Number(zr.value); draw(); };
+        $('[data-creset]', bg).onclick = function () { st.z = 1; st.cx = 0.5; st.cy = 0.5; draw(); };
+        stage.addEventListener('wheel', function (ev) {
+          ev.preventDefault();
+          st.z = Math.min(RE.ZOOM_MAX, Math.max(1, st.z * (ev.deltaY < 0 ? 1.08 : 1 / 1.08)));
+          draw();
+        }, { passive: false });
+        let drag = null;
+        const pt = function (ev) { const r = stage.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height }; };
+        stage.addEventListener('pointerdown', function (ev) {
+          const h = ev.target.getAttribute && ev.target.getAttribute('data-h');
+          const c = cur(), q = pt(ev);
+          if (h) {
+            // จุดยึด = มุมตรงข้ามกับมุมที่ลาก
+            drag = { mode: 'size', h: h, ax: h[1] === 'l' ? c.sx + c.sw : c.sx, ay: h[0] === 't' ? c.sy + c.sh : c.sy };
+          } else if (q.x >= c.sx && q.x <= c.sx + c.sw && q.y >= c.sy && q.y <= c.sy + c.sh) {
+            drag = { mode: 'move', q: q, cx: st.cx, cy: st.cy };
+          } else {
+            st.cx = q.x; st.cy = q.y; draw();   // คลิกนอกกรอบ = ย้ายกรอบไปตรงนั้น
+            drag = { mode: 'move', q: q, cx: st.cx, cy: st.cy };
+          }
+          stage.setPointerCapture(ev.pointerId);
+          ev.preventDefault();
+        });
+        stage.addEventListener('pointermove', function (ev) {
+          if (!drag) return;
+          const q = pt(ev);
+          if (drag.mode === 'move') {
+            st.cx = drag.cx + (q.x - drag.q.x); st.cy = drag.cy + (q.y - drag.q.y);
+          } else {
+            const k = base.sh / base.sw;                  // สัดส่วนสูง/กว้างของกรอบ (เป็นสัดส่วนของรูป)
+            const left = drag.h[1] === 'l', top = drag.h[0] === 't';
+            let w = Math.max(left ? drag.ax - q.x : q.x - drag.ax, (top ? drag.ay - q.y : q.y - drag.ay) / k);
+            w = Math.min(w, left ? drag.ax : 1 - drag.ax, (top ? drag.ay : 1 - drag.ay) / k);   // ไม่เกินขอบรูป
+            w = Math.min(base.sw, Math.max(base.sw / RE.ZOOM_MAX, w));
+            st.z = base.sw / w;
+            st.cx = left ? drag.ax - w / 2 : drag.ax + w / 2;
+            st.cy = top ? drag.ay - w * k / 2 : drag.ay + w * k / 2;
+          }
+          draw();
+        });
+        const end = function () { drag = null; };
+        stage.addEventListener('pointerup', end);
+        stage.addEventListener('pointercancel', end);
+      }
+    }).then(function (ok) {
+      if (!ok) return;
+      const z = Math.round(st.z * 1000) / 1000;
+      run(function () { return FBL.set('photos', id, { fx: st.cx, fy: st.cy, z: z > 1.001 ? z : 1 }, true); }, 'บันทึกการครอบตัดแล้ว');
+    });
+  }
+
   // หน้าต่างจัดการรูปของสไลด์ (เพิ่ม/ลบ/เรียง/จุดกึ่งกลาง/แบบจัดวาง รวมที่เดียว) — วาดใหม่เองเมื่อข้อมูลรูปหรือรายงานเปลี่ยน
   // ไอคอน photo-edit (Tabler, outline) ฝังเป็น SVG เพื่อไม่ต้องพึ่งไฟล์ฟอนต์ภายนอก
   const PHOTO_EDIT_ICON = '<svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -934,10 +1033,13 @@
     h += '<div class="card"><div class="card-head"><h2>ปัญหา อุปสรรค</h2><div class="sp"></div><button class="btn btn-primary" id="addProb">+ เพิ่มเรื่อง</button></div>';
     const probs = problems();
     if (!probs.length) h += '<div class="empty small">เดือนนี้ยังไม่มีเรื่องปัญหาอุปสรรค (ถ้าไม่มี จะไม่มีสไลด์หน้านี้ในไฟล์)</div>';
+    h += '</div>';
+    // แต่ละเรื่อง = การ์ดแบบเดียวกับแท็บรายรหัสงาน: สไลด์ตัวอย่างด้านซ้าย ช่องกรอกด้านขวา
     probs.forEach(function (pr, pi) {
       const t = RE.problemTitles(pr);
-      h += '<div class="prob" data-pid="' + pr.id + '"><div class="prob-h"><h3>เรื่องที่' + (pi + 1) + ': ' + esc(t[0]) + '</h3>' +
+      h += '<div class="card prob" data-pid="' + pr.id + '"><div class="card-head"><h3>เรื่องที่' + (pi + 1) + ': ' + esc(t[0]) + '</h3><div class="sp"></div>' +
         '<button class="btn btn-sm btn-danger" data-delprob="' + pr.id + '">ลบเรื่องนี้</button></div>' +
+        '<div class="work"><div class="prob-prev" data-probprev="' + pr.id + '"></div><div class="prob-side">' +
         '<div class="pf-head"><div><label class="f">ประเภท</label><select data-pf="kind">' + RE.PROBLEM_KINDS.map(function (k) { return '<option' + (k === pr.kind ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
         '<div><label class="f">สายทาง</label><select data-pf="routeSel">' + routeOptions(pr.route ? pr.route + '|' + (pr.ctrl || '') : '') + '</select></div>' +
         '<div><label class="f">หัวเรื่อง (ว่าง = ตามประเภท)</label><input type="text" data-pf="title" placeholder="' + esc(RE.problemTitles(Object.assign({}, pr, { title: '' }))[0]) + '" value="' + esc(pr.title || '') + '"></div></div>';
@@ -953,9 +1055,9 @@
           '<button class="btn btn-pmgr" data-pmgr-pt="' + slot + '" data-ptno="' + (k + 1) + '" title="เพิ่ม/ลบ/เรียงลำดับรูป เลือกจุดกึ่งกลาง และแบบจัดวาง (แนะนำ 2 รูป: ภาพรวม + ภาพระยะใกล้)">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน' + (n ? ' (' + n + ' รูป)' : '') + '</button></div></div>';
       });
       h += '<div class="prob-foot"><span class="small muted">แนะนำแนบ 2 รูปต่อเรื่อง: ภาพรวม + ภาพระยะใกล้</span></div>' +
-        '<details class="prev"><summary>ดูตัวอย่างสไลด์</summary><div class="grid2" data-probprev="' + pr.id + '"></div></details></div>';
+        '</div></div></div>';
     });
-    h += '<datalist id="objList"><option>ไหล่ทาง</option><option>ผิวจราจร</option><option>ลาดคันทาง</option><option>สะพาน</option><option>คอสะพาน</option><option>ท่อลอดเหลี่ยม</option><option>ท่อกลม</option><option>รางระบายน้ำ</option><option>ราวกันอันตราย</option><option>เกาะกลาง</option><option>ทางเท้า</option></datalist>' +
+    h += '<div><datalist id="objList"><option>ไหล่ทาง</option><option>ผิวจราจร</option><option>ลาดคันทาง</option><option>สะพาน</option><option>คอสะพาน</option><option>ท่อลอดเหลี่ยม</option><option>ท่อกลม</option><option>รางระบายน้ำ</option><option>ราวกันอันตราย</option><option>เกาะกลาง</option><option>ทางเท้า</option></datalist>' +
       '<datalist id="dmgList"><option>ถูกน้ำกัดเซาะ</option><option>ทรุดตัว</option><option>ดินสไลด์</option><option>น้ำท่วมขัง</option><option>พังเสียหาย</option><option>แตกร้าว</option><option>ต้นไม้ล้มทับ</option></datalist></div>';
     p.innerHTML = h;
     renderCoverPreview();
@@ -1003,7 +1105,7 @@
     if (!p.__zoomBound) {
       p.__zoomBound = true;
       p.addEventListener('click', function (ev) {
-        const sl = ev.target.closest && ev.target.closest('details.prev .slide');
+        const sl = ev.target.closest && ev.target.closest('.prob-prev .slide');
         if (sl) zoomSlide(sl);
       });
     }
@@ -1042,7 +1144,7 @@
     S.probDraft = list;
     renderProblemPreviews();
     const h3 = $('h3', box);
-    if (h3) h3.textContent = 'เรื่องที่ ' + (list.indexOf(pr) + 1) + ': ' + RE.problemTitles(pr)[0];
+    if (h3) h3.textContent = 'เรื่องที่ ' +(list.indexOf(pr) + 1) + ': ' + RE.problemTitles(pr)[0];
     saveProblemsLater();
   }
   let savingProblems = false;
