@@ -489,6 +489,30 @@
   };
   function sumObj(o) { return Object.keys(o || {}).reduce(function (s, k) { return s + (Number(o[k]) || 0); }, 0); }
 
+  // ข้อมูลกราฟความก้าวหน้าการใช้งบ (12 เดือนของปีงบ) — % สะสม
+  //   แผน: plan.planPct[12] กรอกปีละครั้ง (ตามแผนของแขวง/กรม)
+  //   ผล : เดือนตั้งแต่ข้อมูลยกมาเป็นต้นไป = ผลสะสมในระบบ ÷ แผนรวม
+  //        เดือนก่อนข้อมูลยกมา (ระบบไม่มีข้อมูลรายเดือน) = plan.resultPct[12] ที่กรอกเอง ไม่กรอก = เว้นว่าง
+  //   เดือนที่ทำรายงาน: ใช้ % ในช่องแผนสะสม/ผลสะสม (pct = พิมพ์เอง/อ่านจากรูป) ก่อน ถ้ามี
+  // คืน { labels:['10-2568',…], plan:[12], result:[12] (null = ไม่มีค่า), idx, curPlan, curResult }
+  RE.budgetSeries = function (plan, cum, pct) {
+    plan = plan || {};
+    const num = function (v) { return v == null || v === '' || !isFinite(Number(v)) ? null : Number(v); };
+    const carryIdx = plan.carryMk ? cum.months.indexOf(plan.carryMk) : -1;
+    const pp = [], rp = [];
+    for (let i = 0; i < 12; i++) {
+      pp.push(num((plan.planPct || [])[i]));
+      if (i > cum.upto) rp.push(null);
+      else if (i < carryIdx) rp.push(num((plan.resultPct || [])[i]));
+      else rp.push(cum.planTotal ? round2(cum.cum[i] / cum.planTotal * 100) : null);
+    }
+    const cp = pct ? num(pct.plan) : null, cr = pct ? num(pct.result) : null;
+    if (cp != null) pp[cum.upto] = cp;
+    if (cr != null) rp[cum.upto] = cr;
+    const labels = cum.months.map(function (m) { const p = m.split('-'); return Number(p[1]) + '-' + p[0]; });
+    return { labels: labels, plan: pp, result: rp, idx: cum.upto, curPlan: pp[cum.upto], curResult: rp[cum.upto] };
+  };
+
   // อ่านไฟล์รายงานแผน-ผลจากระบบของแขวง (เช่น report01.csv) → แผน/ผลสะสม ตามกลุ่มงาน (คอลัมน์ "งบประมาณบำรุงปกติ")
   // ใช้ตารางสรุปตามกลุ่มงาน (21100…21600) ถ้ามี ไม่มีจึงรวมจากตารางรายรหัสงาน แล้วเทียบกับแถว "รวม" ในไฟล์
   RE.parsePlanReport = function (text) {
@@ -970,7 +994,40 @@
     return { kind: 'plan', title: 'แผน-ผล ตามรหัสงาน', els: els };
   };
 
-  // กราฟความก้าวหน้าการใช้งบประมาณ — ใช้รูปกราฟที่แคปจากระบบของกรม (img = photoSpec) วางเต็มกรอบโดยไม่ครอป
+  // กราฟเส้นแผน/ผลสะสม (แบบเดียวกับกราฟของระบบกรม) + ป้ายค่าของเดือนที่ทำรายงาน
+  // พื้นที่วาดเส้น (plot) ล็อกเป็นสัดส่วนของกรอบ ทั้งใน PowerPoint และตัวอย่างบนเว็บ ป้ายค่าจึงวางตรงจุดได้
+  const BUD_PLAN = 'FF6600', BUD_RES = '1E7B1E';
+  function budgetChartEls(els, box, sr) {
+    const PL = { x: 0.085, y: 0.04, w: 0.895, h: 0.72 };
+    const vals = sr.plan.concat(sr.result).filter(function (v) { return v != null; });
+    const max = Math.max(120, Math.ceil(Math.max.apply(null, vals.concat([0])) / 20) * 20);
+    const nm = function (t, v) { return v == null ? t : t + '  ' + RE.fmt(v); };
+    els.push({ type: 'chart', kind: 'line', x: box.x, y: box.y, w: box.w, h: box.h, plot: PL, max: max, labels: sr.labels, axisTitle: 'เปอร์เซ็นต์งาน',
+      series: [{ name: nm('แผน', sr.curPlan), color: BUD_PLAN, values: sr.plan }, { name: nm('ผล', sr.curResult), color: BUD_RES, values: sr.result }] });
+    // ป้ายค่าเดือนที่ทำรายงาน (2 บรรทัด: เดือน / แผน 92.62) วางข้างจุด — ป้ายชนกันให้ดันแยกบน-ล่าง
+    const i = sr.idx, n = sr.labels.length;
+    const px = box.x + box.w * (PL.x + PL.w * (i + 0.5) / n);
+    const py = function (v) { return box.y + box.h * (PL.y + PL.h * (1 - v / max)); };
+    const BW = 1.55, BH = 0.66;
+    const tags = [['แผน', sr.curPlan, BUD_PLAN], ['ผล', sr.curResult, BUD_RES]].filter(function (t) { return t[1] != null; })
+      .map(function (t) { return { t: t, y: py(t[1]) - BH / 2 }; });
+    if (tags.length === 2) {
+      const hi = tags[0].t[1] >= tags[1].t[1] ? tags[0] : tags[1], lo = hi === tags[0] ? tags[1] : tags[0];
+      const gap = lo.y - hi.y - BH - 0.06;
+      if (gap < 0) { hi.y += gap / 2; lo.y -= gap / 2; }
+    }
+    const top = box.y + box.h * PL.y, bot = box.y + box.h * (PL.y + PL.h);
+    const bx = i >= 2 ? px - BW - 0.2 : px + 0.2;
+    tags.forEach(function (g) {
+      const y = Math.min(Math.max(g.y, top), bot - BH);
+      els.push({ type: 'rect', x: bx, y: y, w: BW, h: BH, fill: 'FFFFFF', line: g.t[2], lineW: 1 });
+      els.push({ type: 'text', x: bx, y: y + 0.03, w: BW, h: 0.26, text: sr.labels[i], size: 11, color: '333333', align: 'center', valign: 'middle', inset: 0, wrap: false });
+      els.push({ type: 'text', x: bx, y: y + 0.29, w: BW, h: 0.34, runs: [{ text: g.t[0] + ' ', bold: true, color: '000000' }, { text: RE.fmt(g.t[1]), bold: true, color: '000000' }], size: 15, align: 'center', valign: 'middle', inset: 0, wrap: false });
+    });
+  }
+
+  // กราฟความก้าวหน้าการใช้งบประมาณ — แนบรูปกราฟที่แคปจากระบบของกรม (img = photoSpec) = วางรูปเต็มกรอบโดยไม่ครอป
+  // ไม่แนบรูป = ระบบวาดกราฟเอง จาก % แผนสะสมรายเดือน (plan.planPct) และผลสะสมในระบบ (RE.budgetSeries)
   // pct = { plan, result } — % แผน/ผลสะสม ที่อ่านจากรูปกราฟ (แก้เองได้)
   RE.slideBudget = function (mk, plan, cum, img, pct) {
     const els = [{ type: 'bg', src: A('frame-budget.jpg') }];
@@ -981,14 +1038,17 @@
       const w = ar > box.w / box.h ? box.w : box.h * ar, h = w / ar;
       els.push({ type: 'photo', id: img.id, pw: img.w, ph: img.h, fx: 0.5, fy: 0.5, x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h });
     } else {
-      els.push({ type: 'rect', x: box.x, y: box.y, w: box.w, h: box.h, fill: 'F4F6FA', line: 'BBBBBB', lineW: 0.75, text: 'ยังไม่ได้ใส่รูปกราฟ (แท็บ ④ แผน-ผล → เพิ่มรูปกราฟ)', size: 18, color: '888888' });
+      const sr = RE.budgetSeries(plan, cum, pct);
+      if (sr.plan.concat(sr.result).some(function (v) { return v != null; })) budgetChartEls(els, box, sr);
+      else els.push({ type: 'rect', x: box.x, y: box.y, w: box.w, h: box.h, fill: 'F4F6FA', line: 'BBBBBB', lineW: 0.75, text: 'ยังไม่มีข้อมูลกราฟ (แท็บ ④ แผน-ผล → กรอก % แผนสะสมรายเดือน)', size: 18, color: '888888' });
     }
     // 2 บรรทัดใต้กราฟ จัดเป็นคอลัมน์ให้ตัวเลขตรงกัน:
     //   แผนงานบำรุงปกติ   5,706,614.44  บาท   คิดเป็น   100.00 %  ของงบประมาณที่ได้รับ
     //   ผลงานบำรุงปกติ   5,124,968.56  บาท   คิดเป็น    83.18 %  ( ผลน้อยกว่าแผน 9.44 % )
-    // ยอดเงินจากแผน-ผลตามกลุ่มงาน, % จากรูปกราฟ (ไม่มี % ผล = คิดจากยอดเงิน)
+    // ยอดเงินจากแผน-ผลตามกลุ่มงาน, % จากช่องแผนสะสม/ผลสะสม → % แผนรายเดือน (ไม่มี % ผล = คิดจากยอดเงิน)
     const num = function (v) { return v == null || v === '' || !isFinite(v) ? null : Number(v); };
-    const pP = pct ? num(pct.plan) : null;
+    let pP = pct ? num(pct.plan) : null;
+    if (pP == null) pP = num((plan && plan.planPct || [])[cum.upto]);
     let pR = pct ? num(pct.result) : null;
     if (pR == null && cum.planTotal) pR = cum.resultTotal / cum.planTotal * 100;
     const SZ = 19.5, BLK = '000000';
@@ -1282,13 +1342,15 @@
           } else if (e.kind === 'line') {
             s.addChart(pptx.ChartType.line, e.series.map(function (sr) { return { name: sr.name, labels: e.labels, values: sr.values }; }), {
               x: e.x, y: e.y, w: e.w, h: e.h, chartColors: e.series.map(function (sr) { return sr.color; }),
-              lineSize: 2, lineDataSymbol: 'circle', lineDataSymbolSize: 8, displayBlanksAs: 'gap',
-              showLegend: true, legendPos: 'b', legendFontFace: FONT, legendFontSize: 16,
-              valAxisMinVal: 0, valAxisMaxVal: 120, valAxisMajorUnit: 20, valAxisLabelFormatCode: '0"%"',
-              valAxisLabelFontFace: FONT, catAxisLabelFontFace: FONT, valAxisLabelFontSize: 14, catAxisLabelFontSize: 14,
-              valGridLine: { color: 'E3E3E3', size: 0.75 }, catGridLine: { color: 'EFEFEF', size: 0.75 },
-              showValue: false,
-              plotArea: { fill: { color: 'FFFFFF' } }
+              lineSize: 1.5, lineDataSymbol: 'circle', lineDataSymbolSize: 7, displayBlanksAs: 'gap',
+              showLegend: true, legendPos: 'b', legendFontFace: FONT, legendFontSize: 14,
+              valAxisMinVal: 0, valAxisMaxVal: e.max || 120, valAxisMajorUnit: 20, valAxisLabelFormatCode: '0"%"',
+              valAxisLabelFontFace: FONT, catAxisLabelFontFace: FONT, valAxisLabelFontSize: 13, catAxisLabelFontSize: 13,
+              showValAxisTitle: !!e.axisTitle, valAxisTitle: e.axisTitle || '', valAxisTitleFontFace: FONT, valAxisTitleFontSize: 14, valAxisTitleColor: '000000',
+              valGridLine: { color: 'E3E3E3', size: 0.75 }, catGridLine: { color: 'E3E3E3', size: 0.75 },
+              showValue: false, fill: 'FFFFFF',
+              plotArea: { fill: { color: 'FFFFFF' } },
+              layout: e.plot
             });
           }
         }

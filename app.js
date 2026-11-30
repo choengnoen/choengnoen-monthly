@@ -149,19 +149,35 @@
       });
       return '<svg viewBox="0 0 ' + VW + ' ' + VH + '" width="100%" height="100%" overflow="visible">' + out + '</svg>';
     }
-    const n = e.labels.length, X0 = 10, X1 = 96, Y0 = 6, Y1 = 50;
-    const px = function (i) { return X0 + (X1 - X0) * i / (n - 1); }, py = function (v) { return Y1 - (Y1 - Y0) * v / 120; };
+    // กราฟเส้น — หน่วย pt ของกรอบกราฟ พื้นที่วาดเส้นตาม e.plot เหมือนใน PowerPoint (จุดอยู่กลางช่องของแต่ละเดือน)
+    const VW = e.w * 72, VH = e.h * 72, n = e.labels.length, max = e.max || 120;
+    const pl = e.plot || { x: 0.085, y: 0.04, w: 0.895, h: 0.72 };
+    const X0 = pl.x * VW, X1 = (pl.x + pl.w) * VW, Y0 = pl.y * VH, Y1 = (pl.y + pl.h) * VH;
+    const px = function (i) { return X0 + (X1 - X0) * (i + 0.5) / n; }, py = function (v) { return Y1 - (Y1 - Y0) * v / max; };
     let out = '';
-    for (let v = 0; v <= 120; v += 20) out += '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + py(v) + '" y2="' + py(v) + '" stroke="#e5e5e5" stroke-width=".2"/><text x="' + (X0 - 1) + '" y="' + (py(v) + 1) + '" font-size="2.4" text-anchor="end" fill="#555">' + v + '%</text>';
-    e.labels.forEach(function (l, i) { out += '<text x="' + px(i) + '" y="' + (Y1 + 4) + '" font-size="2.3" text-anchor="middle" fill="#555">' + esc(l) + '</text>'; });
+    for (let v = 0; v <= max; v += 20) out += '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + py(v) + '" y2="' + py(v) + '" stroke="#e3e3e3" stroke-width=".75"/><text x="' + (X0 - 6) + '" y="' + (py(v) + 4.5) + '" font-size="13" text-anchor="end" fill="#222">' + v + '%</text>';
+    for (let i = 0; i <= n; i++) { const x = X0 + (X1 - X0) * i / n; out += '<line x1="' + x + '" x2="' + x + '" y1="' + Y0 + '" y2="' + Y1 + '" stroke="#e3e3e3" stroke-width=".75"/>'; }
+    out += '<line x1="' + X0 + '" x2="' + X1 + '" y1="' + Y1 + '" y2="' + Y1 + '" stroke="#999" stroke-width="1"/>';
+    e.labels.forEach(function (l, i) { out += '<text x="' + px(i) + '" y="' + (Y1 + 18) + '" font-size="13" text-anchor="middle" fill="#222">' + esc(l) + '</text>'; });
+    if (e.axisTitle) out += '<text transform="translate(16 ' + ((Y0 + Y1) / 2) + ') rotate(-90)" font-size="14" font-weight="600" text-anchor="middle" fill="#000">' + esc(e.axisTitle) + '</text>';
     e.series.forEach(function (s) {
-      const pts = s.values.map(function (v, i) { return v == null ? null : [px(i), py(v)]; }).filter(Boolean);
-      if (pts.length) out += '<polyline points="' + pts.map(function (p) { return p.join(','); }).join(' ') + '" fill="none" stroke="#' + s.color + '" stroke-width=".5"/>';
-      pts.forEach(function (p) { out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r=".8" fill="#' + s.color + '"/>'; });
+      // ค่าว่าง = เว้นช่วง (ไม่ลากเส้นข้าม) เหมือน displayBlanksAs: gap
+      let seg = [];
+      const flush = function () { if (seg.length > 1) out += '<polyline points="' + seg.join(' ') + '" fill="none" stroke="#' + s.color + '" stroke-width="1.5"/>'; seg = []; };
+      s.values.forEach(function (v, i) { if (v == null) flush(); else seg.push(px(i) + ',' + py(v)); });
+      flush();
+      s.values.forEach(function (v, i) { if (v != null) out += '<circle cx="' + px(i) + '" cy="' + py(v) + '" r="3.6" fill="#' + s.color + '"/>'; });
     });
-    out += '<rect x="38" y="' + (Y1 + 7) + '" width="3" height="1" fill="#FF6600"/><text x="42" y="' + (Y1 + 8) + '" font-size="2.4">แผน</text>' +
-      '<rect x="52" y="' + (Y1 + 7) + '" width="3" height="1" fill="#1E7B1E"/><text x="56" y="' + (Y1 + 8) + '" font-size="2.4">ผล</text>';
-    return '<svg viewBox="0 0 100 60" width="100%" height="100%" preserveAspectRatio="none">' + out + '</svg>';
+    // คำอธิบายกราฟกลางด้านล่าง
+    const items = e.series.map(function (s) { return { s: s, w: 30 + s.name.length * 7.2 }; });
+    let lx = (VW - items.reduce(function (a, b) { return a + b.w; }, 0)) / 2;
+    const ly = VH - 12;
+    items.forEach(function (it) {
+      out += '<line x1="' + lx + '" x2="' + (lx + 20) + '" y1="' + ly + '" y2="' + ly + '" stroke="#' + it.s.color + '" stroke-width="1.5"/><circle cx="' + (lx + 10) + '" cy="' + ly + '" r="3.6" fill="#' + it.s.color + '"/>' +
+        '<text x="' + (lx + 26) + '" y="' + (ly + 5) + '" font-size="14" fill="#222" xml:space="preserve">' + esc(it.s.name) + '</text>';
+      lx += it.w;
+    });
+    return '<svg viewBox="0 0 ' + VW + ' ' + VH + '" width="100%" height="100%">' + out + '</svg>';
   }
   function slideHtml(spec, fullUrls) {
     spec = RE.withLogo(spec, emblem());   // ตรามุมซ้ายบนของกรอบ (ตราจากฐานข้อมูลกลาง)
@@ -1061,6 +1077,7 @@
     $$('[data-pg]', p).forEach(function (i) { base.groups[i.getAttribute('data-pg')] = numIn(i.value); });
     $$('[data-cg]', p).forEach(function (i) { base.carryGroups[i.getAttribute('data-cg')] = numIn(i.value); });
     base.carryMk = $('#carryMk').value;
+    if ($('[data-pp]', p)) { base.planPct = readPctRow('data-pp'); base.resultPct = readPctRow('data-rp'); }
     if ($('#upBody')) { const u = readUnitPrices(); if (!u.bad.length) base.unitPrices = u.prices; }
     return base;
   }
@@ -1173,7 +1190,7 @@
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 2: แผน-ผล ตามรหัสงาน</h3><div id="planPrev1"></div>' +
       '<div style="margin-top:12px"><button class="btn btn-pmgr" id="planBannerBtn" title="เปลี่ยนรูปแบนเนอร์ด้านล่างของหน้านี้ และเลือกจุดกึ่งกลางของรูป (ลบรูปที่เลือก = กลับไปใช้รูปเดิมของระบบ)">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน' + (photosOf('planbanner').length ? ' (เปลี่ยนรูปแล้ว)' : '') + '</button></div></div>' +
       '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><h3 style="margin-bottom:10px">ตัวอย่างหน้าที่ 3: ความก้าวหน้าการใช้งบประมาณ</h3><div id="planPrev2"></div>' +
-      budgetBoxHtml(cum) +
+      budgetBoxHtml(cum, plan, can) +
       '</div></div>' +
       '<div data-sub="price"' + (sub === 'price' ? '' : ' class="hidden"') + '>' + unitPriceCard(fy, plan, can) + '</div>';
     p.innerHTML = h;
@@ -1208,6 +1225,24 @@
     };
     if ($('#savePlan')) $('#savePlan').onclick = save('บันทึกแผนแล้ว');
     if ($('#savePrices')) $('#savePrices').onclick = save('บันทึกราคาแล้ว');
+    if ($('#savePct')) $('#savePct').onclick = save('บันทึก % รายเดือนแล้ว');
+    // วางหลายค่าพร้อมกัน (คัดลอกทั้งแถวจาก Excel/PDF) → กระจายลงช่องเดือนถัด ๆ ไป
+    $$('[data-pp],[data-rp]', p).forEach(function (inp) {
+      inp.addEventListener('paste', function (ev) {
+        const txt = (ev.clipboardData || window.clipboardData).getData('text') || '';
+        const vals = txt.split(/\s+/).map(function (s) { return s.replace(/[,%\s]/g, ''); }).filter(function (s) { return s !== ''; });
+        if (vals.length < 2) return;
+        ev.preventDefault();
+        const attr = inp.hasAttribute('data-pp') ? 'data-pp' : 'data-rp';
+        let i = Number(inp.getAttribute(attr));
+        vals.forEach(function (v) {
+          const t = $('[' + attr + '="' + i + '"]', p);
+          if (t && !t.disabled) t.value = v;
+          i++;
+        });
+        renderPlanPreview();
+      });
+    });
   }
   // นำเข้ารายงานแผน-ผลของแขวง: แผน → แผนรายกลุ่ม, ผล → "ผลสะสมยกมา" ถึงเดือนที่เลือกอยู่
   // (เดือนถัดไประบบคำนวณต่อจาก Export_CSV ที่นำเข้าในแท็บ ①)
@@ -1242,6 +1277,12 @@
   }
   function planBannerImg() { const b = photosOf('planbanner')[0]; return b ? photoSpec(b) : null; }
   function budgetImg() { const b = photosOf('budget')[0]; return b ? photoSpec(b) : null; }
+  // ใส่สไลด์กราฟที่ระบบวาดได้เมื่อมีแผนงบ และมี % แผนรายเดือนหรือผลสะสมอย่างน้อย 1 ค่า
+  function budgetChartOk(plan, cum) {
+    if (!plan || !cum.planTotal) return false;
+    const sr = RE.budgetSeries(plan, cum, budgetPct());
+    return sr.plan.concat(sr.result).some(function (v) { return v != null; });
+  }
   // % แผน/ผลสะสมจากรูปกราฟ (เก็บในรายงานของเดือน เป็นข้อความตามที่พิมพ์) — ช่องที่กำลังแก้อยู่มาก่อนค่าที่บันทึกไว้
   function budgetPct() {
     const r = rep().budgetPct || {};
@@ -1250,8 +1291,11 @@
   }
   // ส่วนต่าง แผน-ผล คำนวณอัตโนมัติจาก % ที่อ่านได้จากรูปกราฟ (แก้ค่าเองได้) → { title, sub, cls }
   function budgetDiffInfo(planTotal) {
-    const p = budgetPct(), a = parseFloat(p.plan), b = parseFloat(p.result);
-    if (!isFinite(a) || !isFinite(b)) return { title: 'รออ่านค่าจากรูป', sub: 'แนบรูปกราฟแล้วระบบจะคำนวณให้เอง', cls: '' };
+    // ช่องแผนสะสม/ผลสะสมว่าง = ใช้ % แผนของเดือนนี้จากตารางรายเดือน และผลสะสมที่ระบบคำนวณ
+    const fy = RE.fyOf(S.mk), pl = readPlanForm(fy);
+    const sr = RE.budgetSeries(pl, RE.cumulative(pl, S.records, S.mk), budgetPct());
+    const a = sr.curPlan == null ? NaN : sr.curPlan, b = sr.curResult == null ? NaN : sr.curResult;
+    if (!isFinite(a) || !isFinite(b)) return { title: 'ยังไม่มี % แผนของเดือนนี้', sub: 'กรอกในตาราง % รายเดือน หรือแนบรูปกราฟให้ระบบอ่านค่า', cls: '' };
     const d = Math.round((b - a) * 100) / 100;
     if (d === 0) return { title: 'ผลเท่ากับแผน', sub: '', cls: 'eq' };
     return { title: 'ผล' + (d > 0 ? 'มากกว่า' : 'น้อยกว่า') + 'แผน ' + RE.fmt(Math.abs(d)) + ' %', sub: '', cls: d > 0 ? 'up' : 'down' };
@@ -1261,9 +1305,37 @@
     return '<div class="bud-diff ' + i.cls + '"><b>' + esc(i.title) + '</b>' + (i.sub ? '<span>' + esc(i.sub) + '</span>' : '') + '</div>';
   }
   // ช่องแนบรูปกราฟความก้าวหน้า (ปุ่ม "แนบภาพรายงาน" แบบเดียวกับหน้า 2 + ค่าที่อ่านได้ + ส่วนต่างอัตโนมัติ)
-  function budgetBoxHtml(cum) {
+  // ตาราง % สะสมรายเดือนสำหรับกราฟที่ระบบวาดเอง: แถวแผน กรอกปีละครั้ง (วาง 12 ค่าจากแถว "ร้อยละของงบประมาณ (สะสม)" ได้ทีเดียว)
+  // แถวผล: เดือนที่ระบบมีข้อมูล = คำนวณเอง (แก้ไม่ได้) · เดือนก่อนข้อมูลยกมา = กรอกเอง
+  function budgetMonthsHtml(cum, plan, can) {
+    const carryIdx = plan.carryMk ? cum.months.indexOf(plan.carryMk) : -1;
+    const dis = can ? '' : ' disabled';
+    let h = '<div class="bud-months"><div class="card-head" style="margin-bottom:8px"><h3>% สะสมรายเดือน (ใช้วาดกราฟ)</h3><div class="sp"></div>' +
+      (can ? '<button class="btn btn-primary" id="savePct">บันทึก % รายเดือน</button>' : '') + '</div>' +
+      '<div class="tbl-wrap"><table class="tbl tbl-pct"><tr><th></th>' + cum.months.map(function (m, i) { return '<th' + (i === cum.upto ? ' class="cur"' : '') + '>' + esc(RE.mkShort(m)) + '</th>'; }).join('') + '</tr>' +
+      '<tr><th>แผน %</th>' + cum.months.map(function (m, i) { return '<td' + (i === cum.upto ? ' class="cur"' : '') + '><input type="text" inputmode="decimal" class="num" data-pp="' + i + '" value="' + esc(fmtIn((plan.planPct || [])[i])) + '"' + dis + '></td>'; }).join('') + '</tr>' +
+      '<tr><th>ผล %</th>' + cum.months.map(function (m, i) {
+        const c = i === cum.upto ? ' class="cur"' : '';
+        if (i < carryIdx) return '<td' + c + '><input type="text" inputmode="decimal" class="num" data-rp="' + i + '" value="' + esc(fmtIn((plan.resultPct || [])[i])) + '"' + dis + ' title="เดือนก่อนข้อมูลยกมา — กรอก % ผลสะสมจากระบบของแขวง"></td>';
+        return '<td' + c + '><span class="num pct-auto" data-rpv="' + i + '"></span></td>';
+      }).join('') + '</tr></table></div></div>';
+    return h;
+  }
+  // อ่านค่าตาราง % (ว่าง = null) — ค่าติดลบ/เกิน 200 ถือว่าพิมพ์ผิด
+  function readPctRow(attr) {
+    const out = new Array(12).fill(null);
+    $$('[' + attr + ']').forEach(function (i) {
+      const s = i.value.replace(/[,%\s]/g, '');
+      const v = Number(s);
+      if (s !== '' && isFinite(v) && v >= 0 && v <= 200) out[Number(i.getAttribute(attr))] = Math.round(v * 100) / 100;
+    });
+    return out;
+  }
+  function budgetBoxHtml(cum, plan, can) {
     const has = photosOf('budget').length > 0, b = photoMgrBudgetName();
-    return '<div class="bud-box" data-pdrop-budget="1">' +
+    return budgetMonthsHtml(cum, plan || {}, can) +
+      '<p class="small muted" style="margin:6px 0 0">' + (has ? 'แนบรูปกราฟไว้ — สไลด์ใช้รูปที่แนบ (ลบรูป = ใช้กราฟที่ระบบวาด)' : 'สไลด์ใช้กราฟที่ระบบวาดจากตารางนี้ — ถ้าต้องการใช้รูปกราฟจากระบบของกรมแทน กดแนบภาพรายงาน') + '</p>' +
+      '<div class="bud-box" data-pdrop-budget="1">' +
       '<div class="bud-head"><button class="btn btn-pmgr" id="budPick" title="แนบรูปกราฟ (รูปใหม่จะแทนรูปเดิม) หรือลากรูปมาวางในกรอบนี้">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
       (has ? '<span class="pill ok">แนบรูปแล้ว' + (b ? ' · ' + esc(b) : '') + '</span><span style="margin-left:auto;display:flex;gap:10px"><button class="btn" id="budReread" title="อ่านตัวเลขจากรูปที่แนบไว้ใหม่อีกครั้ง">อ่านค่าจากรูปใหม่</button><button class="btn btn-danger" id="budRemove">ลบรูป</button></span>' : '') +
       '</div>' +
@@ -1329,6 +1401,8 @@
     if ($('#planPrev1')) $('#planPrev1').innerHTML = slideHtml(RE.slidePlan(S.mk, plan, cum, planBannerImg()));
     if ($('#planPrev2')) $('#planPrev2').innerHTML = slideHtml(RE.slideBudget(S.mk, plan, cum, budgetImg(), budgetPct()));
     if ($('#budDiff')) $('#budDiff').innerHTML = budgetDiffHtml(cum.planTotal);
+    const sr = RE.budgetSeries(plan, cum, budgetPct());
+    $$('[data-rpv]').forEach(function (s) { const v = sr.result[Number(s.getAttribute('data-rpv'))]; s.textContent = v == null ? '' : RE.fmt(v); });
   }
 
   /* ======================================================================
@@ -1347,7 +1421,7 @@
     });
     if (aggs.length) specs.push(RE.slideMonthSummary(S.mk, aggs));
     if (plan && cum.planTotal > 0) specs.push(RE.slidePlan(S.mk, plan, cum, planBannerImg()));
-    if (budgetImg()) specs.push(RE.slideBudget(S.mk, plan || {}, cum, budgetImg(), budgetPct()));
+    if (budgetImg() || budgetChartOk(plan, cum)) specs.push(RE.slideBudget(S.mk, plan || {}, cum, budgetImg(), budgetPct()));
     (r.problems || []).forEach(function (pr) { problemSpecs(pr).forEach(function (s) { specs.push(s); }); });
     specs.push(RE.slideEnd());
     return specs;
@@ -1374,7 +1448,13 @@
       ck(!noPhoto.length, noPhoto.length ? 'รหัสงานที่ยังไม่มีรูป: ' + noPhoto.map(function (a) { return a.code; }).join(', ') : 'ทุกรหัสงานมีรูปครบ', true) +
       ck(true, photosOf('cover').length ? 'หน้าปก: ใช้รูปที่เลือก' : 'หน้าปก: ใช้รูปเริ่มต้น') +
       ck(planOk, planOk ? 'มีแผนงบประมาณปี ' + fy + ' (ใส่สไลด์สรุปแผน-ผล)' : 'ยังไม่มีแผนงบปี ' + fy + ' — ข้ามสไลด์แผน-ผล (นำเข้าได้ที่แท็บ ④)', true) +
-      ck(!!budgetImg(), budgetImg() ? 'กราฟความก้าวหน้า: ใช้รูปที่ใส่ไว้' : 'ยังไม่ได้ใส่รูปกราฟความก้าวหน้า — ข้ามสไลด์นี้ (เพิ่มได้ที่แท็บ ④)', true) +
+      (function () {
+        if (budgetImg()) return ck(true, 'กราฟความก้าวหน้า: ใช้รูปที่แนบไว้');
+        const c = RE.cumulative(plan || {}, S.records, S.mk);
+        if (!budgetChartOk(plan, c)) return ck(false, 'ยังไม่มีข้อมูลกราฟความก้าวหน้า — ข้ามสไลด์นี้ (กรอก % แผนรายเดือนที่แท็บ ④)', true);
+        const hasPlan = (plan.planPct || []).some(function (v) { return v != null; });
+        return ck(hasPlan, hasPlan ? 'กราฟความก้าวหน้า: ระบบวาดจาก % รายเดือน' : 'กราฟความก้าวหน้า: ยังไม่ได้กรอก % แผนรายเดือน (มีแต่เส้นผล — กรอกที่แท็บ ④)', true);
+      })() +
       ck(true, (r.problems || []).length ? 'ปัญหาอุปสรรค ' + r.problems.length + ' เรื่อง / ' + probPts + ' จุด' : 'ไม่มีปัญหาอุปสรรค (ไม่มีสไลด์หน้านี้)') +
       '</ul></div><div><label class="f">ชื่อไฟล์</label><input type="text" id="outName" value="' + esc(defaultFileName()) + '">' +
       '<div class="row" style="margin-top:12px"><button class="btn btn-gold" id="doExport"' + (recs.length ? '' : ' disabled') + '>⬇ ส่งออก PowerPoint (' + specs.length + ' สไลด์)</button>' +
