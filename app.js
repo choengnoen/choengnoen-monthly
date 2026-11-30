@@ -318,7 +318,8 @@
     if (S.exporting && S.tab === 'export') { scheduleRender(); return; }   // ไม่วาดหน้าใหม่ระหว่างส่งออก (แถบความคืบหน้าจะหาย)
     const ae = document.activeElement;
     const panel = $('[data-panel="' + S.tab + '"]');
-    if (ae && panel && panel.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { renderHeader(); refreshPreviews(); return; }
+    // กำลังแก้ราคาต่อหน่วยอยู่ ก็ไม่วาดทับ (ค่าที่พิมพ์ค้างไว้ไม่หาย)
+    if ((ae && panel && panel.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) || (panel && $('#upBody.editing', panel))) { renderHeader(); refreshPreviews(); return; }
     if (S.tab === 'cover' && !savingProblems) S.probDraft = null;
     renderAll();
   }, 120);
@@ -1101,14 +1102,14 @@
     });
     return { rows: rows, extra: extra, hasMaster: rows.length > 0 };
   }
-  function unitPriceRows(prices, can) {
+  function unitPriceRows(prices) {
     const list = unitPriceList(prices);
     let group = '';
     const row = function (r) {
       return '<tr data-key="' + esc(r.key) + '"><td class="c-code"><span class="code-tag">' + esc(r.code) + '</span></td>' +
         '<td class="up-name">' + (r.extra && list.hasMaster ? '<span class="pill warn">ไม่ตรงกับฐานข้อมูลกลาง</span>' : esc(r.name)) + '</td>' +
         '<td class="c-unit">' + esc(r.unit) + '</td>' +
-        '<td><input type="text" inputmode="decimal" class="num" data-price aria-label="ราคาต่อหน่วย ' + esc(r.code + ' ' + r.unit) + '" placeholder="—" value="' + esc(fmtIn((prices || {})[r.key])) + '"' + (can ? '' : ' disabled') + '></td></tr>';
+        '<td><input type="text" inputmode="decimal" class="num" data-price aria-label="ราคาต่อหน่วย ' + esc(r.code + ' ' + r.unit) + '" placeholder="—" value="' + esc(fmtIn((prices || {})[r.key])) + '" disabled></td></tr>';
     };
     return list.rows.map(function (r) {
       const g = RE.groupOf(r.code);
@@ -1120,33 +1121,25 @@
   function unitPriceCard(fy, plan, can) {
     const hasMaster = unitPriceList({}).hasMaster;
     return '<div class="card" style="max-width:1100px;margin-left:auto;margin-right:auto"><div class="card-head"><h2>ราคาต่อหน่วยของแขวง ปีงบประมาณ ' + fy + '</h2><div class="sp"></div>' +
-      (can ? '<button type="button" class="btn" id="upPaste">วางหลายรายการ</button><button type="button" class="btn btn-primary" id="savePrices">บันทึกราคา</button>' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') + '</div>' +
+      (can ? '<button type="button" class="btn btn-primary" id="upEdit">แก้ไขราคา</button><button type="button" class="btn hidden" id="upCancel">ยกเลิก</button><button type="button" class="btn btn-primary hidden" id="savePrices">บันทึกราคา</button>' : '<span class="pill info">แก้ไขได้เฉพาะเจ้าของระบบ/ผู้ดูแลระบบ</span>') + '</div>' +
       (hasMaster ? '' : '<p><span class="pill warn">ยังอ่านรหัสงานจากฐานข้อมูลกลางไม่ได้</span></p>') +
       '<div class="tbl-wrap"><table class="tbl tbl-price"><thead><tr><th class="c-code">รหัสงาน</th><th>ชื่องาน</th><th class="c-unit">หน่วย</th><th class="c-price">บาท / หน่วย</th></tr></thead>' +
-      '<tbody id="upBody">' + unitPriceRows(plan.unitPrices, can) + '</tbody></table></div></div>';
+      '<tbody id="upBody">' + unitPriceRows(plan.unitPrices) + '</tbody></table></div></div>';
   }
+  // ช่องราคาล็อกไว้ ต้องกด "แก้ไขราคา" ก่อนจึงพิมพ์ได้ · ยกเลิก = คืนค่าที่บันทึกไว้
   function bindUnitPrices() {
-    if (!$('#upPaste')) return;
-    // วางหลายรายการ: ใส่ราคาลงแถวที่ตรงรหัส+หน่วย แถวอื่นคงเดิม
-    $('#upPaste').onclick = async function () {
-      const v = await modal({ title: 'วางหลายรายการ', wide: true, ok: 'ใส่ในตาราง',
-        html: '<label class="f" for="upText">บรรทัดละ: รหัสงาน หน่วย ราคา</label><textarea id="upText" rows="14" placeholder="21114 ตร.ม. 1,258.58"></textarea>',
-        read: function (bg) { return { text: $('#upText', bg).value }; } });
-      if (!v) return;
-      const r = RE.parseUnitPrices(v.text);
-      if (r.bad.length) { toast('อ่านไม่ได้: ' + r.bad.slice(0, 3).join(' · '), 'err', 7000); return; }
-      const trs = $$('#upBody tr[data-key]'), missed = [];
-      let n = 0;
-      Object.keys(r.prices).forEach(function (k) {
-        let hit = trs.filter(function (tr) { return tr.getAttribute('data-key') === k; });
-        // ไม่ระบุหน่วย: ใส่ได้เมื่อรหัสนั้นมีหน่วยเดียว
-        if (!hit.length && k.indexOf('|') < 0) hit = trs.filter(function (tr) { return tr.getAttribute('data-key').split('|')[0] === k; });
-        if (hit.length !== 1) { missed.push(k.replace('|', ' ')); return; }
-        $('[data-price]', hit[0]).value = fmtIn(r.prices[k]);
-        n++;
-      });
-      if (missed.length) toast('ไม่ได้ใส่ ' + missed.length + ' รายการ (ไม่ตรงรหัส/หน่วย): ' + missed.slice(0, 4).join(' · '), 'err', 9000);
-      if (n) toast('ใส่ในตารางแล้ว ' + n + ' รายการ — กด "บันทึกราคา"', 'ok', 6000);
+    if (!$('#upEdit')) return;
+    const setEdit = function (on) {
+      $('#upBody').classList.toggle('editing', on);
+      $$('#upBody [data-price]').forEach(function (i) { i.disabled = !on; });
+      $('#upEdit').classList.toggle('hidden', on);
+      $('#upCancel').classList.toggle('hidden', !on);
+      $('#savePrices').classList.toggle('hidden', !on);
+    };
+    $('#upEdit').onclick = function () { setEdit(true); };
+    $('#upCancel').onclick = function () {
+      $$('#upBody [data-price]').forEach(function (i) { i.value = i.defaultValue; });
+      setEdit(false);
     };
   }
   function numIn(v) { const n = Number(String(v).replace(/,/g, '')); return isFinite(n) ? n : 0; }
@@ -1209,7 +1202,8 @@
       return function () {
         if (!unitPricesOk()) return;
         const d = readPlanForm(fy);
-        run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })); }, okMsg).then(renderPlan);
+        // วาดใหม่ (ล็อกช่องราคาคืน) เมื่อบันทึกสำเร็จเท่านั้น — ไม่สำเร็จ ค่าที่พิมพ์ยังอยู่
+        run(function () { return FBL.set('plans', String(fy), Object.assign(d, { fy: fy, updatedAt: FBL.nowIso(), updatedBy: FBL.user.name })).then(renderPlan); }, okMsg);
       };
     };
     if ($('#savePlan')) $('#savePlan').onclick = save('บันทึกแผนแล้ว');
