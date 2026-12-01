@@ -1116,7 +1116,7 @@
     const els = [{ type: 'bg', src: A('frame-plan.jpg') }];
     els.push({ type: 'text', x: 2.4, y: TITLE_Y, w: 17.3, h: 1.3, text: 'สรุปแผนงาน - ผลงาน ตามรหัสงาน\nปีงบประมาณ ' + cum.fy, size: 26, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.3 });
     const planG = (plan && plan.groups) || {};
-    // % แผน = สัดส่วนของแผนทั้งปีรวม · % ผล = ผลสะสมของกลุ่ม ÷ แผนทั้งปีของกลุ่มนั้น (ไม่มีแผน = "-")
+    // % แผน และ % ผล ใช้ฐานเดียวกัน = แผนทั้งปีรวมทุกกลุ่ม
     const pTot = cum.planTotal || 0;
     RE.GROUPS.forEach(function (g, i) {
       const col = i % 3 === 0 ? 0 : (i % 3 === 1 ? 1 : 2);
@@ -1132,7 +1132,7 @@
         { text: 'แผน   ', bold: true, color: INK }, { text: pv ? RE.fmt(pv, 0) + ' ( ' + RE.fmt(pTot ? pv / pTot * 100 : 0) + '% )' : '-', color: INK }], size: 19, valign: 'middle', wrap: false });
       els.push({ type: 'text', x: cx + 1.3, y: cy + 1.1, w: 4.1, h: 0.5, runs: [
         { text: 'ผล     ', bold: true, color: INK }, { text: RE.fmt(rv, 0) + ' ( ', color: INK },
-        { text: pv ? RE.fmt(rv / pv * 100) + '%' : '-', color: RED }, { text: ' )', color: INK }], size: 19, valign: 'middle', wrap: false });
+        { text: RE.fmt(pTot ? rv / pTot * 100 : 0) + '%', color: RED }, { text: ' )', color: INK }], size: 19, valign: 'middle', wrap: false });
     });
     // แบนเนอร์ท้ายหน้า: ใช้รูปที่เลือกไว้ (banner = photoSpec) ไม่มี = รูปเดิมของระบบ
     const bannerArea = { x: 3.15, y: 6.55, w: 15.9, h: 3.43 };
