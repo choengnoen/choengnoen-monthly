@@ -276,45 +276,32 @@ table.tbl-price tr.up-group td{background:#f4f7fb;color:var(--navy-900);font-wei
 table.tbl-price input.num{text-align:right;font-variant-numeric:tabular-nums}
 table.tbl-price input.num:disabled{background:transparent;border-color:transparent;color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1}
 @media (max-width:640px){table.tbl-price{table-layout:auto;min-width:560px}.tbl-wrap:has(.tbl-price){overflow-x:auto}.seg.plan-sub button{padding:8px 16px}}
-/* โทนที่เลือก: ฟ้าน้ำเงิน — หัวตารางเข้มที่เดียว */
-[data-tbl]{--th-bg:#1c4b73;--zebra:#eef5fc;--hov:#dcebfa;--ft-bg:#e3eefa;--code-bg:#dbe8f6;--code-fg:#123a5e}
-[data-tbl] .tbl-wrap:has(.tbl-sum){overflow:hidden;border:1px solid #cfd9e5;border-radius:14px;background:#fff;box-shadow:0 2px 10px rgba(10,37,64,.07)}
-[data-tbl] table.tbl-sum{font-size:13px;min-width:0;table-layout:auto}
-[data-tbl] table.tbl-sum thead th{background:var(--th-bg);color:#fff;font-size:12px;padding:12px 8px;border-bottom:3px solid var(--gold)}
-[data-tbl] table.tbl-sum thead th,[data-tbl] table.tbl-sum th.num{text-align:center}
-[data-tbl] table.tbl-sum tbody td:not(.c-name),[data-tbl] table.tbl-sum tfoot td.num{text-align:center}
-[data-tbl] table.tbl-sum td{padding:11px 8px;border-bottom:1px solid #e9eef4}
-[data-tbl] table.tbl-sum tbody tr:nth-child(even) td{background:var(--zebra)}
-[data-tbl] table.tbl-sum tbody tr:hover td{background:var(--hov)}
+/* ===== ตารางสรุปตามรหัสงาน / รายการที่บันทึกแล้ว: แบบ 3 หัวกรมท่า สุขุม คมชัด ===== */
+[data-tbl] .tbl-wrap:has(.tbl-sum){overflow-x:auto;overflow-y:hidden;border:1px solid #cfd9e5;border-radius:12px;background:#fff;box-shadow:none}
+[data-tbl] table.tbl-sum{font-size:13.5px;min-width:0;table-layout:auto;font-variant-numeric:tabular-nums}
+[data-tbl] table.tbl-sum thead th{background:#1e4e79;color:#fff;font-size:12.5px;font-weight:600;padding:10px 8px;border-bottom:0;text-align:center;vertical-align:middle}
+[data-tbl] table.tbl-sum thead th.c-total{background:#163b5c;color:#fff}
+[data-tbl] table.tbl-sum td{padding:11px 8px;border-bottom:1px solid #e8edf3}
+[data-tbl] table.tbl-sum tbody tr:nth-child(even) td{background:#f8fafc}
+[data-tbl] table.tbl-sum tbody tr:hover td{background:#eef5fc}
 [data-tbl] table.tbl-sum tbody tr:last-child td{border-bottom:0}
-[data-tbl] table.tbl-sum td.num{color:#2f3b47}
-[data-tbl] table.tbl-sum td.zero{color:#b8c1cc}
-[data-tbl] table.tbl-sum .c-code b,[data-tbl] table.tbl-rec .code-tag{background:var(--code-bg);color:var(--code-fg)}
-[data-tbl] table.tbl-sum tbody tr:nth-child(n) td.c-total{font-size:14px;color:var(--navy-900);font-weight:700}
-[data-tbl] table.tbl-sum tfoot tr.tot td{background:var(--ft-bg);color:var(--navy-900);border:0;border-top:3px solid var(--th-bg);padding:14px 8px;font-weight:700}
-[data-tbl] table.tbl-sum tfoot tr.tot td.num{color:var(--navy-900)}
-[data-tbl] table.tbl-sum tfoot tr.tot td.c-total.num{font-size:16px;box-shadow:none}
-/* ช่อง "รวม (บาท)" แบบ 1 — ป้ายทอง: หัวคอลัมน์ทอง ช่องเหลืองนวล ยอดรวมทองเต็มช่อง */
-[data-tbl="a"] table.tbl-sum thead th.c-total{background:var(--gold);color:#2a1d00;border-bottom-color:#e0a800}
-[data-tbl="a"] table.tbl-sum tbody tr:nth-child(n) td.c-total{background:#fff3c9;box-shadow:none}
-[data-tbl="a"] table.tbl-sum tbody tr:hover td.c-total{background:#ffe8a0}
-[data-tbl="a"] table.tbl-sum tfoot tr.tot td.c-total.num{background:var(--gold);color:#2a1d00}
-/* แบบ 2 — แถบทองข้างซ้าย: ช่องขาวสะอาด ตัวเลขใหญ่สีกรมท่า มีเส้นทองนำสายตา */
-[data-tbl="b"] table.tbl-sum thead th.c-total{background:var(--th-bg);color:var(--gold);box-shadow:inset 4px 0 0 var(--gold)}
-[data-tbl="b"] table.tbl-sum tbody tr:nth-child(n) td.c-total{background:#fffdf5;box-shadow:inset 4px 0 0 var(--gold);font-size:14.5px;padding-left:14px}
-[data-tbl="b"] table.tbl-sum tbody tr:hover td.c-total{background:#fff6d6}
-[data-tbl="b"] table.tbl-sum tfoot tr.tot td.c-total.num{background:#fffdf5;box-shadow:inset 4px 0 0 var(--gold);color:var(--navy-900);font-size:17px;padding-left:14px}
-/* แบบ 3 — คอลัมน์ฟ้าเข้ม-ตัวเลขทอง: ช่องเป็นโทนฟ้าตัดกับแถว ตัวเลขกรมท่า หัวและยอดรวมเป็นทอง */
-[data-tbl="c"] table.tbl-sum thead th.c-total{background:#123a5e;color:var(--gold)}
-[data-tbl="c"] table.tbl-sum tbody tr:nth-child(n) td.c-total{background:#d3e4f6;box-shadow:none}
-[data-tbl="c"] table.tbl-sum tbody tr:hover td.c-total{background:#bcd6ef}
-[data-tbl="c"] table.tbl-sum tfoot tr.tot td.c-total.num{background:#123a5e;color:var(--gold);font-size:17px}
-/* ความกว้างคอลัมน์ — ตารางสรุปตามรหัสงาน */
-[data-tbl] table.tbl-sum:not(.tbl-rec) th:nth-child(1){width:78px}
-[data-tbl] table.tbl-sum:not(.tbl-rec) th:nth-child(2){width:22%}
-[data-tbl] table.tbl-sum:not(.tbl-rec) th:nth-child(3){width:44px}
-[data-tbl] table.tbl-sum:not(.tbl-rec) th:nth-child(5){width:56px}
-[data-tbl] table.tbl-sum:not(.tbl-rec) th:nth-child(6){width:44px}
+[data-tbl] table.tbl-sum td.num{color:#334155}
+[data-tbl] table.tbl-sum td.zero{color:#b6c0cc}
+[data-tbl] table.tbl-sum .c-code b,[data-tbl] table.tbl-rec .code-tag{background:#e6eef7;color:#1b476e;border-radius:6px}
+[data-tbl] table.tbl-sum tbody tr:nth-child(n) td.c-total{background:#edf4fc;color:#102f4d;font-size:14.5px;font-weight:700;box-shadow:none}
+[data-tbl] table.tbl-sum tbody tr:hover td.c-total{background:#e0edfa}
+[data-tbl] table.tbl-sum tfoot tr.tot td{background:#f1f5f9;color:#17212e;border:0;border-top:2px solid #1e4e79;padding:14px 8px;font-weight:700}
+[data-tbl] table.tbl-sum tfoot tr.tot td.num{color:#17212e}
+[data-tbl] table.tbl-sum tfoot tr.tot td.c-total.num{background:#163b5c;color:#fff;font-size:16px;box-shadow:none}
+/* ตารางสรุปตามรหัสงาน: หัว 2 ชั้นจัดกลุ่มคอลัมน์ · ตัวเลขชิดขวา · เส้นแบ่งกลุ่ม */
+[data-tbl] table.tbl-sum:not(.tbl-rec) thead tr.grp th:not([rowspan]){font-size:12px;color:#c4d8ec;padding:7px 8px;border-bottom:1px solid #3d6a93}
+[data-tbl] table.tbl-sum:not(.tbl-rec) thead th.g-start{border-left:1px solid #3d6a93}
+[data-tbl] table.tbl-sum:not(.tbl-rec) tbody td.g-start,[data-tbl] table.tbl-sum:not(.tbl-rec) tfoot tr.tot td.g-start{border-left:1px solid #e1e8f0}
+[data-tbl] table.tbl-sum:not(.tbl-rec) tbody td,[data-tbl] table.tbl-sum:not(.tbl-rec) tfoot td.num{text-align:right}
+[data-tbl] table.tbl-sum:not(.tbl-rec) tbody td.c-name,[data-tbl] table.tbl-sum:not(.tbl-rec) tfoot td:first-child{text-align:left}
+[data-tbl] table.tbl-sum:not(.tbl-rec) tbody td.c-code,[data-tbl] table.tbl-sum:not(.tbl-rec) tbody td.c-mid{text-align:center}
+table.tbl-sum:not(.tbl-rec) .q-n{display:block;white-space:nowrap}
+table.tbl-sum:not(.tbl-rec) .q-u{display:inline-block;min-width:46px;margin-left:5px;text-align:left;font-size:12.5px;color:#7c8a9b}
 /* ความกว้างคอลัมน์ — ตารางรายการที่บันทึกแล้ว: คอลัมน์แคบคงที่ ที่เหลือแบ่งตามเนื้อหา ข้อความชิดซ้ายและตัดบรรทัดได้ ไม่ทับกัน */
 /* ปรับความกว้างตามเนื้อหา: คอลัมน์ตัวเลข/ปุ่มหดพอดีข้อมูล (width:1%) พื้นที่ที่เหลือแบ่งให้ชื่องาน สายทาง วันที่ */
 [data-tbl] table.tbl-rec{table-layout:auto}
@@ -604,27 +591,32 @@ details.prev .grid2{grid-template-columns:repeat(auto-fill,minmax(260px,320px));
 .re-err:empty{display:none}
 @media (max-width:560px){.re-costs{grid-template-columns:repeat(2,minmax(0,1fr))}.re-modal .modal-b{padding:12px}.re-modal .modal-f{padding-left:12px;padding-right:12px}}
 @media (pointer:coarse){.re-day{height:42px}.btn-edit{width:40px;height:40px}}
-/* ===== ตารางอื่นทั้งหมด: รูปแบบเดียวกับตาราง "สรุปตามรหัสงาน" (แบบ c) =====
-   หัวตารางฟ้าเข้มตัวขาว ขอบล่างทอง · แถวสลับสีฟ้าอ่อน · กรอบมน · แถวรวมพื้นฟ้าอ่อนมีเส้นหนาคั่นด้านบน
+/* ===== ตารางอื่นทั้งหมด: แบบ 3 เหมือนตาราง "สรุปตามรหัสงาน" =====
+   หัวตารางกรมท่าตัวขาว · แถวสลับสีอ่อน · กรอบมน · แถวรวมพื้นเทาฟ้ามีเส้นกรมท่าคั่นด้านบน
    (วางท้ายสุดเพื่อให้ทับสีหัวตารางเดิมของแต่ละหน้า) */
-.tbl-wrap:has(> table.tbl:not(.tbl-sum)){border:1px solid #cfd9e5;border-radius:14px;background:#fff;box-shadow:0 2px 10px rgba(10,37,64,.07)}
-table.tbl:not(.tbl-sum){font-size:13.5px}
-table.tbl:not(.tbl-sum) th{background:#1c4b73;color:#fff;font-size:12.5px;font-weight:700;letter-spacing:0;padding:11px 10px;border-bottom:3px solid var(--gold);vertical-align:middle}
-table.tbl:not(.tbl-sum) td{border-bottom:1px solid #e9eef4}
-table.tbl:not(.tbl-sum,.tbl-mx) tr:nth-child(even) td{background:#eef5fc}
-table.tbl:not(.tbl-sum) tr:not(.tot):not(.up-group):hover td{background:#dcebfa}
-table.tbl:not(.tbl-sum) tr.tot td{background:#e3eefa;color:var(--navy-900);font-weight:700}
-table.tbl:not(.tbl-sum) tr:not(.tot) + tr.tot td{border-top:3px solid #1c4b73}
+.tbl-wrap:has(> table.tbl:not(.tbl-sum)){border:1px solid #cfd9e5;border-radius:12px;background:#fff}
+table.tbl:not(.tbl-sum){font-size:13.5px;font-variant-numeric:tabular-nums}
+table.tbl:not(.tbl-sum) th{background:#1e4e79;color:#fff;font-size:12.5px;font-weight:600;letter-spacing:0;padding:11px 10px;border-bottom:0;vertical-align:middle}
+table.tbl:not(.tbl-sum) td{border-bottom:1px solid #e8edf3}
+table.tbl:not(.tbl-sum,.tbl-mx) tr:nth-child(even) td{background:#f8fafc}
+table.tbl:not(.tbl-sum) tr:not(.tot):not(.up-group):hover td{background:#eef5fc}
+table.tbl:not(.tbl-sum) tr.tot td{background:#f1f5f9;color:#17212e;font-weight:700}
+table.tbl:not(.tbl-sum) tr:not(.tot) + tr.tot td{border-top:2px solid #1e4e79}
 table.tbl:not(.tbl-sum) tr.bad td{background:#fff3f0}
 .tbl-wrap table.tbl:not(.tbl-sum) tr:last-child td{border-bottom:0}
 table.tbl-plan td{vertical-align:middle}
-/* ราคาต่อหน่วย: แถวหัวกลุ่มงานเป็นแถบฟ้า ตัวกรมท่า */
-table.tbl-price tr.up-group:nth-child(n) td{background:#d3e4f6;color:#123a5e;border-top:0}
+/* ราคาต่อหน่วย: แถวหัวกลุ่มงานเป็นแถบฟ้าอ่อน ตัวกรมท่า */
+table.tbl-price tr.up-group:nth-child(n) td{background:#e6eef7;color:#102f4d;border-top:0}
 /* แผน-ผลรายเดือน: แถวแผน/ผลของกลุ่มเดียวกันไม่มีเส้นคั่น · คอลัมน์เดือนรายงานเด่นแบบช่อง "รวม" ของตารางสรุป */
 table.tbl-mx tr.p td{border-bottom:0}
-table.tbl-mx th.cur{background:#123a5e;color:var(--gold)}
-table.tbl-mx td.cur{background:#d3e4f6}
-table.tbl-mx tr.tot td.cur{background:#bcd6ef}
+table.tbl-mx th.cur{background:#163b5c;color:#fff}
+table.tbl-mx td.cur{background:#edf4fc}
+table.tbl-mx tr.tot td.cur{background:#e0edfa}
+/* ตารางรายการแรงงาน/วัสดุ/เครื่องจักรในหน้าต่างแก้ไข */
+.re-tbl{font-variant-numeric:tabular-nums}
+.re-tbl th{background:#1e4e79;color:#fff;font-weight:600;border-top:0}
+.re-tbl td{border-top:1px solid #e8edf3}
+.re-tbl tbody tr:nth-child(even) td{background:#f8fafc}
 </style>
 <script src="emoji-img.js" defer></script>
 <script src="modal-standard.js" defer></script><script src="req-star.js" defer></script>

@@ -433,20 +433,20 @@
     h += '</div>';
 
     const aggs = aggr(recs);
-    p.setAttribute('data-tbl', 'c'); // สไตล์ตาราง: รวม ฟ้าเข้ม-ตัวเลขทอง
+    p.setAttribute('data-tbl', 'c'); // สไตล์ตาราง: แบบ 3 หัวกรมท่า
     h += '<div class="card"><div class="card-head"><h2>สรุปตามรหัสงาน</h2></div>';
     if (!aggs.length) h += '<div class="empty">ยังไม่มีข้อมูลของเดือนนี้ — นำเข้าไฟล์ CSV ด้านบน</div>';
     else {
-      h += '<div class="tbl-wrap"><table class="tbl tbl-sum"><thead><tr><th class="c-code">รหัสงาน</th><th>ชื่องาน</th><th class="num">ไฟล์</th><th class="num">ปริมาณ</th><th class="c-unit">หน่วย</th><th class="num">วัน</th><th class="num g-start">ค่าวัสดุ</th><th class="num">ค่าแรงงาน</th><th class="num">ค่าเช่า</th><th class="num">ค่าน้ำมัน</th><th class="num g-start c-total">รวม (บาท)</th><th class="num g-start">Unit Cost</th><th class="num">ผลงาน/วัน</th></tr></thead><tbody>';
+      h += '<div class="tbl-wrap"><table class="tbl tbl-sum"><thead><tr class="grp"><th class="c-code" rowspan="2">รหัสงาน</th><th rowspan="2">ชื่องาน</th><th class="g-start" colspan="3">ผลการปฏิบัติงาน</th><th class="g-start" colspan="4">ค่าใช้จ่าย (บาท)</th><th class="g-start c-total" rowspan="2">รวม (บาท)</th><th class="g-start" colspan="2">ประสิทธิภาพ</th></tr><tr><th class="g-start">ไฟล์</th><th>ปริมาณ</th><th>วัน</th><th class="g-start">วัสดุ</th><th>แรงงาน</th><th>ค่าเช่า</th><th>น้ำมัน</th><th class="g-start">ต้นทุน/หน่วย</th><th>ผลงาน/วัน</th></tr></thead><tbody>';
       const T = { mat: 0, lab: 0, rent: 0, fuel: 0, total: 0 };
-      const money = function (v, cls) { return '<td class="num' + (cls ? ' ' + cls : '') + (v ? '' : ' zero') + '">' + RE.fmt(v) + '</td>'; };
+      const money = function (v, cls) { return '<td class="num' + (cls ? ' ' + cls : '') + (v ? '' : ' zero') + '">' + (v ? RE.fmt(v) : '–') + '</td>'; };
       aggs.forEach(function (a) {
         ['mat', 'lab', 'rent', 'fuel', 'total'].forEach(function (k) { T[k] += a[k]; });
         const hid = RE.HIDDEN_WORK_CODES.indexOf(a.code) >= 0;
-        h += '<tr><td class="c-code"><b>' + a.code + '</b></td><td class="c-name">' + esc(a.name) + (hid ? ' <span class="pill info">ไม่ทำสไลด์</span>' : '') + '</td><td class="num">' + a.count + '</td><td class="num">' + a.qtyParts.map(function (q) { return RE.fmtQty(q.qty); }).join('<br>') + '</td><td class="c-unit">' + a.qtyParts.map(function (q) { return esc(q.unit); }).join('<br>') + '</td><td class="num">' + a.days + '</td>' +
+        h += '<tr><td class="c-code"><b>' + a.code + '</b></td><td class="c-name">' + esc(a.name) + (hid ? ' <span class="pill info">ไม่ทำสไลด์</span>' : '') + '</td><td class="num c-mid g-start">' + a.count + '</td><td class="num">' + a.qtyParts.map(function (q) { return '<span class="q-n">' + RE.fmtQty(q.qty) + '<span class="q-u">' + esc(q.unit) + '</span></span>'; }).join('') + '</td><td class="num c-mid">' + a.days + '</td>' +
           money(a.mat, 'g-start') + money(a.lab) + money(a.rent) + money(a.fuel) + '<td class="num g-start c-total">' + RE.fmt(a.total) + '</td><td class="num g-start">' + a.qtyParts.map(function (q) { return RE.fmt(q.unitCost); }).join('<br>') + '</td><td class="num">' + a.qtyParts.map(function (q) { return RE.fmt(q.perDay, q.perDay >= 100 ? 0 : 2); }).join('<br>') + '</td></tr>';
       });
-      h += '</tbody><tfoot><tr class="tot"><td colspan="6">รวมทั้งเดือน (' + aggs.length + ' รหัสงาน)</td><td class="num g-start">' + RE.fmt(T.mat) + '</td><td class="num">' + RE.fmt(T.lab) + '</td><td class="num">' + RE.fmt(T.rent) + '</td><td class="num">' + RE.fmt(T.fuel) + '</td><td class="num g-start c-total">' + RE.fmt(T.total) + '</td><td colspan="2" class="g-start"></td></tr></tfoot></table></div>';
+      h += '</tbody><tfoot><tr class="tot"><td colspan="5">รวมทั้งเดือน (' + aggs.length + ' รหัสงาน)</td><td class="num g-start">' + RE.fmt(T.mat) + '</td><td class="num">' + RE.fmt(T.lab) + '</td><td class="num">' + RE.fmt(T.rent) + '</td><td class="num">' + RE.fmt(T.fuel) + '</td><td class="num g-start c-total">' + RE.fmt(T.total) + '</td><td colspan="2" class="g-start"></td></tr></tfoot></table></div>';
     }
     h += '</div>';
 
