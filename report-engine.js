@@ -1505,8 +1505,27 @@
     return Object.assign({}, spec, { els: els });
   };
 
-  RE.slideEnd = function () {
-    return { kind: 'end', title: 'จบการนำเสนอ', els: [{ type: 'bg', src: A('frame-end.jpg') }] };
+  // หน้าปิดท้าย — ctx: { endText, photo: {id, w, h, fx, fy, z} | null }
+  // ไม่เปลี่ยนรูปและข้อความ = ใช้ภาพต้นฉบับ (frame-end.jpg มีรูปและคำว่า "จบการนำเสนอ" ในภาพอยู่แล้ว)
+  RE.slideEnd = function (ctx) {
+    ctx = ctx || {};
+    const DEF = 'จบการนำเสนอ';
+    const els = [{ type: 'bg', src: A('frame-end.jpg') }];
+    let lines = String(ctx.endText || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!lines.length) lines = [DEF];
+    const p = ctx.photo;
+    if (p) els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, soft: 0.14, x: 2.583, y: 0.375, w: 17.083, h: 10.514 });
+    if (p || lines.join('\n') !== DEF) {
+      // ป้ายสีทองวาดทับตำแหน่งเดิม (สูงขึ้นตามจำนวนบรรทัด) · ข้อความยาวเกินป้ายจะย่อตัวอักษรเอง
+      const longest = Math.max.apply(null, lines.map(function (s) { return textWidthIn(s, 40); }));
+      const size = Math.max(14, Math.floor(40 * Math.min(1, 5.7 / (longest * 1.05), 4 / lines.length)));
+      const pitch = size / 72 * 1.5, extra = (lines.length - 1) * pitch;
+      els.push({ type: 'image', src: A('end-badge.png'), x: 12.583, y: 0.99, w: 6.646, h: 1.375 + extra });
+      lines.forEach(function (s, i) {
+        els.push({ type: 'text', x: 12.756, y: 1.24 + i * pitch, w: 6.3, h: 0.875, text: s, size: size, bold: true, color: NAVY, align: 'center', valign: 'middle' });
+      });
+    }
+    return { kind: 'end', title: 'จบการนำเสนอ', els: els };
   };
 
   /* ======================================================================

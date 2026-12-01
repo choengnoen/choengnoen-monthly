@@ -1004,6 +1004,7 @@
   function photoMgrHtml() {
     const slot = photoMgr.slot, n = photosOf(slot).length;
     if (slot === 'cover') return '<div class="drop small" data-pdrop="cover"><b>เปลี่ยนรูปปก</b> — ลากรูปมาวาง หรือคลิกเลือก (ใช้รูปแนวนอน)</div>' + thumbsHtml(slot);
+    if (slot === 'end') return '<div class="drop small" data-pdrop="end"><b>เปลี่ยนรูปหน้าปิดท้าย</b> — ลากรูปมาวาง หรือคลิกเลือก (ใช้รูปแนวนอน)<br><span class="muted">ลบรูป = กลับไปใช้รูปเดิมของระบบ</span></div>' + thumbsHtml(slot);
     if (slot === 'planbanner') return '<div class="drop small" data-pdrop="planbanner"><b>เปลี่ยนรูปแบนเนอร์</b> — ลากรูปมาวาง หรือคลิกเลือก (ใช้รูปแนวนอนยาว)<br><span class="muted">คลิกบนรูปเพื่อเลือกจุดที่ต้องการให้อยู่กลางกรอบ · ลบรูป = กลับไปใช้รูปเดิมของระบบ</span></div>' + thumbsHtml(slot);
     return '<div class="drop small" data-pdrop="' + esc(slot) + '"><b>+ เพิ่มรูป</b> ลากมาวาง หรือคลิกเลือก<br><span class="muted">ตอนนี้ ' + n + '/' + RE.MAX_PHOTOS + ' รูป · แนะนำ 4 รูป</span></div>' +
       thumbsHtml(slot) + layoutSelectHtml(slot, n, photoMgr.lay());
@@ -1013,7 +1014,7 @@
     bindLayoutSelects(root);
     $$('[data-pdrop]', root).forEach(function (d) {
       const s = d.getAttribute('data-pdrop');
-      if (s === 'cover' || s === 'planbanner') bindDrop(d, 'image/*', false, function (files) { addPhotos(files, s, { single: true }); });
+      if (s === 'cover' || s === 'end' || s === 'planbanner') bindDrop(d, 'image/*', false, function (files) { addPhotos(files, s, { single: true }); });
       else bindDrop(d, 'image/*', true, function (files) { addPhotos(files, s); });
     });
   }
@@ -1110,6 +1111,50 @@
     });
     return h + '</div></div>';
   }
+  // เทียบ Unit Cost กับราคาต่อหน่วยของแขวง แยกตามรหัสงาน + หน่วย (สไลด์รวมกลุ่มงาน ราคาแขวงของแต่ละรหัสไม่เท่ากัน)
+  function unitCostRows(a) {
+    const by = {}, keys = [];
+    (a.records || []).forEach(function (r) {
+      const u = unitOfRec(r), k = r.code + '|' + u;
+      if (!by[k]) { by[k] = { code: r.code, unit: u, qty: 0, total: 0 }; keys.push(k); }
+      by[k].qty += r.qty; by[k].total += r.total;
+    });
+    const prices = (planOf(RE.fyOf(S.mk)) || {}).unitPrices;
+    const r2 = function (v) { return Math.round(v * 100) / 100; };
+    return keys.sort().map(function (k) {
+      const x = by[k];
+      x.actual = x.qty > 0 ? r2(x.total / x.qty) : 0;
+      x.price = r2(RE.unitPrice(prices, x.code, x.unit));
+      x.diff = x.actual && x.price ? r2(x.actual - x.price) : null;   // null = เทียบไม่ได้
+      return x;
+    });
+  }
+  function unitCostHtml(a, row) {
+    let diff;
+    if (row.diff === null) diff = '<div class="uc-diff none">' + (row.price ? 'ไม่มีปริมาณงาน เทียบไม่ได้' : 'ยังไม่มีราคาแขวง') + '</div>';
+    else if (row.diff === 0) diff = '<div class="uc-diff same"><span>เท่ากับราคาแขวง</span></div>';
+    else {
+      const up = row.diff > 0, sign = up ? '+' : '−';
+      diff = '<div class="uc-diff ' + (up ? 'up' : 'down') + '"><span>' + (up ? '▲ สูงกว่าแขวง' : '▼ ต่ำกว่าแขวง') + '</span>' +
+        '<b>' + sign + RE.fmt(Math.abs(row.diff)) + '</b><i>' + sign + (Math.abs(row.diff) / row.price * 100).toFixed(1) + '%</i></div>';
+    }
+    return '<div class="uc"><div class="uc-head">' + (a.merged ? '<span class="ru-code">' + esc(row.code) + '</span>' : '') +
+      '<b>เทียบ Unit Cost</b><span>บาท/' + esc(row.unit) + '</span></div>' +
+      '<div class="uc-cols"><div class="uc-act"><span>Unit Cost</span><b>' + (row.actual ? RE.fmt(row.actual) : '-') + '</b></div>' +
+      '<div class="uc-dist"><span>Unit Cost (แขวง)</span><b>' + (row.price ? RE.fmt(row.price) : '-') + '</b></div></div>' + diff + '</div>';
+  }
+  function workSummaryHtml(a) {
+    const qty = a.qtyParts.map(function (q) { return '<div><b>' + RE.fmtQty(q.qty) + '</b> <i>' + esc(q.unit) + '</i></div>'; }).join('');
+    // สไลด์รวมหน่วยเดียว: บนสไลด์มี Unit Cost รวมทั้งกลุ่ม จึงแสดงไว้เหนือการ์ดเทียบรายรหัสด้วย
+    const whole = a.merged && a.sameUnit && a.unitCost
+      ? '<div class="uc-whole"><span>Unit Cost รวมทั้งสไลด์</span><span><b>' + RE.fmt(a.unitCost) + '</b> บาท/' + esc(a.qtyParts[0].unit) + '</span></div>' : '';
+    return '<div class="wsum"><div class="wsum-tiles">' +
+      '<div class="wt wt-qty"><span>ปริมาณรวม</span>' + qty + '</div>' +
+      '<div class="wt wt-cost"><span>ค่าใช้จ่ายรวม</span><div><b>' + RE.fmt(a.total) + '</b> <i>บาท</i></div></div></div>' +
+      whole + unitCostRows(a).map(function (row) { return unitCostHtml(a, row); }).join('') +
+      '<div class="wchips"><span><b>' + a.count + '</b> ไฟล์</span><span><b>' + a.days + '</b> วันทำงาน</span>' +
+      '<span><b>' + a.lines.length + '</b> ' + (a.merged ? 'รายการสายทาง' : 'สายทาง') + '</span></div></div>';
+  }
   function renderWork() {
     const p = $('[data-panel="work"]');
     const aggs = aggr(monthRecords());
@@ -1138,22 +1183,15 @@
         ? '<div class="unit-grid">' + a.subs.map(function (c) { return '<div class="unit-item"><b class="small">' + c + '</b>' + unitFieldHtml(c) + '</div>'; }).join('') + '</div>' +
           a.subs.map(unitNoteHtml).join('')
         : '<div class="row"><div class="unit-box"><label class="f">หน่วยนับ</label>' + unitFieldHtml(a.code) + '</div></div>' + unitNoteHtml(a.code);
-      // สรุปจำนวนไฟล์/วันทำงาน/สายทาง — แสดงเหนือกล่อง + เพิ่มรูป
-      const summaryHtml = '<div class="muted small" style="margin:0 0 8px">' + a.count + ' ไฟล์ · ' + a.days + ' วันทำงาน · ' + a.lines.length + (a.merged ? ' รายการสายทาง' : ' สายทาง') + '</div>';
-      const qtyTxt = a.qtyParts.map(function (q) { return RE.fmtQty(q.qty) + ' ' + esc(q.unit); }).join(' + ');
-      // หลายหน่วย: Unit Cost คิดแยกตามหน่วย (ค่าใช้จ่ายของไฟล์ในหน่วยนั้น ÷ ปริมาณในหน่วยนั้น)
-      const ucTxt = a.qtyParts.map(function (q) { return RE.fmt(q.unitCost) + ' บาท/' + esc(q.unit); }).join(' · ');
       // รูปที่อยู่ในสไลด์รายรหัสย่อยเดิม — ดึงมาใช้ในสไลด์รวมได้
       const subPh = a.merged ? a.subs.reduce(function (s, c) { return s.concat(photosOf('work:' + c)); }, []) : [];
       h += '<div class="card" id="w-' + a.code + '"><div class="card-head"><h3>รหัส ' + a.code + ' ' + esc(a.name) + (a.merged ? ' <span class="pill info">รวม ' + a.subs.join(', ') + '</span>' : '') + '</h3><div class="sp"></div>' +
         (ex[a.code] ? '<span class="pill info">ไม่ใส่ในไฟล์</span>' : '') +
         '<label class="small"><input type="checkbox" data-excl="' + a.code + '"' + (ex[a.code] ? ' checked' : '') + '> ไม่ใส่สไลด์นี้</label></div>' +
-        '<div class="work"><div data-prev="' + a.code + '">' + slideHtml(spec) + '</div><div>' +
-        unitHtml + recUnitsHtml(a) +
-        '<div class="kv" style="margin:12px 0"><div>ปริมาณรวม</div><div>' + qtyTxt + '</div><div>ค่าใช้จ่ายรวม</div><div><b>' + RE.fmt(a.total) + '</b> บาท</div>' +
-        '<div>Unit Cost</div><div>' + ucTxt + '</div></div>' +
-        (subPh.length && n < RE.MAX_PHOTOS ? '<button class="btn btn-sm" style="margin-bottom:8px" data-pullsub="' + a.code + '">ดึงรูปจากสไลด์รายรหัสย่อย (' + subPh.length + ' รูป)</button>' : '') +
-        summaryHtml +
+        '<div class="work"><div data-prev="' + a.code + '">' + slideHtml(spec) + '</div><div class="wside">' +
+        '<div class="wunit">' + unitHtml + recUnitsHtml(a) + '</div>' +
+        workSummaryHtml(a) +
+        (subPh.length && n < RE.MAX_PHOTOS ? '<button class="btn btn-sm" data-pullsub="' + a.code + '">ดึงรูปจากสไลด์รายรหัสย่อย (' + subPh.length + ' รูป)</button>' : '') +
         '<button class="btn btn-pmgr" data-pmgr="' + a.code + '" title="เพิ่ม/ลบ/เรียงลำดับรูป เลือกจุดกึ่งกลาง และแบบจัดวาง">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
         '</div></div></div>';
     });
@@ -1228,6 +1266,10 @@
     const c = photosOf('cover')[0];
     return RE.slideCover({ mk: S.mk, meetingText: rep().meetingText, orgText: rep().orgText, cover: c ? photoSpec(c) : null, logo: emblem() });
   }
+  function endSpec() {
+    const e = photosOf('end')[0];
+    return RE.slideEnd({ endText: rep().endText, photo: e ? photoSpec(e) : null });
+  }
   function problemSpecs(pr) {
     const pts = pr.points || [];
     const pages = Math.max(1, Math.ceil(pts.length / 3));
@@ -1248,6 +1290,12 @@
       '<label class="f" style="margin-top:10px">ข้อความบรรทัดล่าง</label><textarea id="meetingText" rows="3" style="resize:vertical;line-height:1.5" placeholder="การประชุมประจำเดือน ' + esc(RE.mkLabel(RE.nextMk(S.mk))) + '">' + esc(r.meetingText || '') + '</textarea>' +
       '<label class="f" style="margin-top:14px">รูปหน้าปก (ใช้รูปแนวนอน)</label>' +
       '<button class="btn btn-pmgr" data-pmgr-cover="1" title="เปลี่ยนรูปปก และเลือกจุดกึ่งกลางของรูป">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
+      '</div></div></div>';
+
+    h += '<div class="card"><div class="card-head"><h2>หน้าปิดท้าย</h2></div><div class="work"><div id="endPrev"></div><div>' +
+      '<label class="f">ข้อความ</label><textarea id="endText" rows="2" style="resize:vertical;line-height:1.5" placeholder="จบการนำเสนอ">' + esc(r.endText || '') + '</textarea>' +
+      '<label class="f" style="margin-top:14px">รูปหน้าปิดท้าย (ใช้รูปแนวนอน)</label>' +
+      '<button class="btn btn-pmgr" data-pmgr-end="1" title="เปลี่ยนรูปหน้าปิดท้าย และเลือกจุดกึ่งกลางของรูป">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
       '</div></div></div>';
 
     h += '<div class="card"><div class="card-head"><h2>ปัญหา อุปสรรค</h2><div class="sp"></div><button class="btn btn-primary" id="addProb">+ เพิ่มเรื่อง</button></div>';
@@ -1283,9 +1331,15 @@
     renderProblemPreviews();
     bindRich(p);
 
-    const saveCoverText = debounce(function () { run(function () { return saveReport({ meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim() }); }); }, 700);
+    const saveCoverText = debounce(function () { run(function () { return saveReport({ meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim(), endText: $('#endText').value.trim() }); }); }, 700);
     $('#meetingText').oninput = function () { liveCover(); saveCoverText(); };
     $('#orgText').oninput = function () { liveCover(); saveCoverText(); };
+    $('#endText').oninput = function () {
+      const e = photosOf('end')[0];
+      $('#endPrev').innerHTML = slideHtml(RE.slideEnd({ endText: this.value, photo: e ? photoSpec(e) : null }));
+      saveCoverText();
+    };
+    $('[data-pmgr-end]', p).onclick = function () { openPhotoMgr('end', 'จัดการรูปหน้าปิดท้าย', function () { return { name: '' }; }); };
     $('[data-pmgr-cover]', p).onclick = function () { openPhotoMgr('cover', 'จัดการรูปหน้าปก', function () { return { name: '' }; }); };
     $$('[data-pmgr-pt]', p).forEach(function (b) {
       b.onclick = function () {
@@ -1493,7 +1547,12 @@
     const spec = RE.slideCover({ mk: S.mk, meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim(), cover: photosOf('cover')[0] ? photoSpec(photosOf('cover')[0]) : null, logo: emblem() });
     $('#coverPrev').innerHTML = slideHtml(spec);
   }
-  function renderCoverPreview() { const el = $('#coverPrev'); if (el) { el.innerHTML = slideHtml(coverSpec()); } }
+  function renderCoverPreview() {
+    const el = $('#coverPrev'); if (el) { el.innerHTML = slideHtml(coverSpec()); }
+    const end = $('#endPrev'), t = $('#endText');
+    // ระหว่างพิมพ์ ใช้ข้อความในช่อง (ยังไม่ทันบันทึกก็ไม่ย้อนกลับเป็นค่าเก่า)
+    if (end) { const ph = photosOf('end')[0]; end.innerHTML = slideHtml(t && t === document.activeElement ? RE.slideEnd({ endText: t.value, photo: ph ? photoSpec(ph) : null }) : endSpec()); }
+  }
   function renderProblemPreviews() {
     problems().forEach(function (pr) {
       const el = $('[data-probprev="' + pr.id + '"]');
@@ -2063,7 +2122,7 @@
     if (plan && cum.planTotal > 0) specs.push(RE.slidePlan(S.mk, plan, cum, planBannerImg()));
     if (budgetImg() || budgetChartOk(plan, cum)) specs.push(RE.slideBudget(S.mk, plan || {}, cum, budgetImg(), budgetPct()));
     (r.problems || []).forEach(function (pr) { problemSpecs(pr).forEach(function (s) { specs.push(s); }); });
-    specs.push(RE.slideEnd());
+    specs.push(endSpec());
     return specs;
   }
   function defaultFileName() {
@@ -2087,6 +2146,7 @@
       ck(recs.length, 'นำเข้าผลงาน ' + recs.length + ' ไฟล์') +
       ck(!noPhoto.length, noPhoto.length ? 'รหัสงานที่ยังไม่มีรูป: ' + noPhoto.map(function (a) { return a.code; }).join(', ') : 'ทุกรหัสงานมีรูปครบ', true) +
       ck(true, photosOf('cover').length ? 'หน้าปก: ใช้รูปที่เลือก' : 'หน้าปก: ใช้รูปเริ่มต้น') +
+      ck(true, photosOf('end').length ? 'หน้าปิดท้าย: ใช้รูปที่เลือก' : 'หน้าปิดท้าย: ใช้รูปเริ่มต้น') +
       ck(planOk, planOk ? 'มีแผนงบประมาณปี ' + fy + ' (ใส่สไลด์สรุปแผน-ผล)' : 'ยังไม่มีแผนงบปี ' + fy + ' — ข้ามสไลด์แผน-ผล (นำเข้าได้ที่แท็บ ④)', true) +
       (function () {
         if (budgetImg()) return ck(true, 'กราฟความก้าวหน้า: ใช้รูปที่แนบไว้');
