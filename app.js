@@ -1245,7 +1245,7 @@
     const r = rep();
     let h = '<div class="card"><div class="card-head"><h2>หน้าปก</h2></div><div class="work"><div id="coverPrev"></div><div>' +
       '<label class="f">ข้อความบรรทัดบน</label><input type="text" id="orgText" placeholder="แขวงทางหลวงระยอง" value="' + esc(r.orgText || '') + '">' +
-      '<label class="f" style="margin-top:10px">ข้อความบรรทัดล่าง</label><input type="text" id="meetingText" placeholder="การประชุมประจำเดือน ' + esc(RE.mkLabel(RE.nextMk(S.mk))) + '" value="' + esc(r.meetingText || '') + '">' +
+      '<label class="f" style="margin-top:10px">ข้อความบรรทัดล่าง</label><textarea id="meetingText" rows="3" style="resize:vertical;line-height:1.5" placeholder="การประชุมประจำเดือน ' + esc(RE.mkLabel(RE.nextMk(S.mk))) + '">' + esc(r.meetingText || '') + '</textarea>' +
       '<label class="f" style="margin-top:14px">รูปหน้าปก (ใช้รูปแนวนอน)</label>' +
       '<button class="btn btn-pmgr" data-pmgr-cover="1" title="เปลี่ยนรูปปก และเลือกจุดกึ่งกลางของรูป">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
       '</div></div></div>';

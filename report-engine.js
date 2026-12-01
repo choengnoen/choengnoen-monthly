@@ -947,16 +947,29 @@
     else els.push(Object.assign({ type: 'image', src: A('cover-default.jpg'), pw: 2400, ph: 1599, soft: 0.14 }, area));
     els.push({ type: 'image', src: ctx.logo || A('cover-logo.png'), x: 9.833, y: 2.458, w: 2.167, h: 2.167 });
     els.push({ type: 'image', src: A('cover-badge.png'), x: 8.375, y: 5.153, w: 5.5, h: 1.389 });
-    // ข้อความ 2 บรรทัด มีแผ่นขาวขอบฟุ้งรองหลังตามต้นฉบับ (กว้างตามความยาวข้อความ)
-    [
-      { type: 'text', x: 5.55, y: 7.0, w: 11.0, h: 1.15, text: ctx.orgText || 'แขวงทางหลวงระยอง', size: 42 },
-      { type: 'text', x: 3.55, y: 8.25, w: 15.0, h: 1.1, text: ctx.meetingText || ('การประชุมประจำเดือน ' + RE.mkLabel(RE.nextMk(ctx.mk))), size: 38 }
-    ].forEach(function (t) {
-      const B = 0.2;
+    // ข้อความบนปก มีแผ่นขาวขอบฟุ้งรองหลังตามต้นฉบับ (กว้างตามความยาวข้อความ)
+    // บรรทัดล่างกด Enter เพิ่มบรรทัดได้ — เกิน 3 บรรทัดรวม จะบีบระยะและย่อตัวอักษรให้อยู่ในกรอบรูป
+    let lower = String(ctx.meetingText || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!lower.length) lower = ['การประชุมประจำเดือน ' + RE.mkLabel(RE.nextMk(ctx.mk))];
+    const lines = [{ type: 'text', x: 5.55, y: 7.0, w: 11.0, h: 1.15, text: ctx.orgText || 'แขวงทางหลวงระยอง', size: 42 }]
+      .concat(lower.map(function (s) { return { type: 'text', x: 3.55, y: 8.25, w: 15.0, h: 1.1, text: s, size: 38 }; }));
+    // ระยะระหว่างกึ่งกลางบรรทัด (นิ้ว) — 2-3 บรรทัดใช้ตำแหน่งตามต้นฉบับ
+    const pitch = lines.length > 3 ? 2.75 / (lines.length - 1) : 1.225;
+    const scale = Math.min(1, pitch / 1.15);
+    const boxes = [], texts = [];
+    lines.forEach(function (t, i) {
+      if (i > 0) t.y = (lines.length > 3 ? 7.45 : 7.575) + i * pitch - t.h / 2;
+      if (lines.length > 3) {
+        if (i === 0) t.y = 7.45 - t.h / 2;
+        t.size = Math.round(t.size * scale);
+      }
+      const B = 0.2 * scale;
       const bw = Math.min(t.w, textWidthIn(t.text, t.size) * 1.05 + 0.3) + 2 * B, bh = t.size / 72 * 1.25 + 2 * B;
-      els.push({ type: 'softbox', x: t.x + (t.w - bw) / 2, y: t.y + (t.h - bh) / 2, w: bw, h: bh, blur: B, opacity: 0.85 });
-      els.push(Object.assign(t, { bold: true, color: NAVY, align: 'center', valign: 'middle' }));
+      boxes.push({ type: 'softbox', x: t.x + (t.w - bw) / 2, y: t.y + (t.h - bh) / 2, w: bw, h: bh, blur: B, opacity: 0.85 });
+      texts.push(Object.assign(t, { bold: true, color: NAVY, align: 'center', valign: 'middle' }));
     });
+    // แผ่นขาวทั้งหมดอยู่ใต้ข้อความทั้งหมด แผ่นของบรรทัดถัดไปจะได้ไม่บังตัวอักษร
+    els.push.apply(els, boxes.concat(texts));
     return { kind: 'cover', title: 'หน้าปก', els: els };
   };
 
