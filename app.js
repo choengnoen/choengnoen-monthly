@@ -1181,8 +1181,15 @@
       return { cat: g[0], label: g[1], total: total, items: items, sum: sum, mismatch: items.length > 0 && Math.abs(sum - total) > 1 };
     });
   }
-  const costOpen = {};   // 'รหัสงาน|หมวด' → true/false ที่ผู้ใช้กดเอง (ไม่เคยกด = เปิดเฉพาะวัสดุ)
-  function costIsOpen(code, cat) { const v = costOpen[code + '|' + cat]; return v === undefined ? cat === 'mat' : v; }
+  const costOpen = {};   // 'รหัสงาน|หมวด' → true/false ที่ผู้ใช้กดเอง (ไม่เคยกด = ย่อ)
+  function costIsOpen(code, cat) { return costOpen[code + '|' + cat] === true; }
+  // แรงงานเฉลี่ยต่อวัน: หารด้วยวันทำงานของสไลด์ (ค่าเดียวกับ "วันทำงาน" บนแผง) · จำนวนคน = ชั่วโมงรวม ÷ 8 ÷ วัน
+  function laborPerDay(a, c) {
+    if (!(a.days > 0) || !c.total) return '';
+    const hours = c.items.reduce(function (s, x) { return s + x.qty; }, 0);
+    const one = function (v) { return RE.fmtQty(Math.round(v * 10) / 10); };
+    return 'เฉลี่ยต่อวัน ' + (hours ? one(hours / 8 / a.days) + ' คน · ' : '') + RE.fmt(c.total / a.days) + ' บาท';
+  }
   function costDetailHtml(a) {
     const cats = costDetailData(a), code = esc(a.code);
     const allOpen = cats.filter(function (c) { return c.items.length; }).every(function (c) { return costIsOpen(a.code, c.cat); });
@@ -1190,7 +1197,9 @@
       (cats.some(function (c) { return c.items.length; }) ? '<button type="button" class="cd-all">' + (allOpen ? 'ย่อทั้งหมด' : 'เปิดทั้งหมด') + '</button>' : '') + '</div>';
     cats.forEach(function (c) {
       const pct = a.total > 0 && c.total > 0 ? '<small>' + Math.round(c.total / a.total * 100) + '%</small>' : '';
-      const head = '<b>' + c.label + '</b>' + pct + '<span class="cd-amt">' + (c.total ? RE.fmt(c.total) : '–') + '</span>';
+      const avg = c.cat === 'lab' ? laborPerDay(a, c) : '';
+      const head = '<b>' + c.label + '</b>' + pct + '<span class="cd-amt">' + (c.total ? RE.fmt(c.total) : '–') + '</span>' +
+        (avg ? '<span class="cd-avg">' + avg + '</span>' : '');
       if (!c.items.length) {
         h += '<div class="cd-row cd-none"><div class="cd-sum">' + head + '</div>' + (c.total ? '<div class="cd-warn">ไฟล์ไม่มีรายการย่อย</div>' : '') + '</div>';
         return;
