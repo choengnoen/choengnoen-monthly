@@ -339,7 +339,7 @@
     const ae = document.activeElement;
     const panel = $('[data-panel="' + S.tab + '"]');
     // กำลังแก้ราคาต่อหน่วยอยู่ ก็ไม่วาดทับ (ค่าที่พิมพ์ค้างไว้ไม่หาย)
-    if ((ae && panel && panel.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) || (panel && $('#upBody.editing', panel))) { renderHeader(); refreshPreviews(); return; }
+    if ((ae && panel && panel.contains(ae) && (/INPUT|TEXTAREA|SELECT/.test(ae.tagName) || ae.isContentEditable)) || (panel && $('#upBody.editing', panel))) { renderHeader(); refreshPreviews(); return; }
     // ยังมีข้อความรอบันทึก/กำลังบันทึก = เก็บร่างไว้ก่อน
     if (S.tab === 'cover' && !probPending && !probSaving) S.probDraft = null;
     renderAll();
@@ -1240,19 +1240,6 @@
     }
     return out;
   }
-  function routeOptions(sel) {
-    let list = [];
-    try { if (window.CNMaster) list = CNMaster.routes(); } catch (e) { /* ข้าม */ }
-    const seen = {};
-    let h = '<option value="">— ไม่ระบุสายทาง —</option>';
-    list.slice().sort(function (a, b) { return parseFloat(a.highway) - parseFloat(b.highway); }).forEach(function (r) {
-      const v = r.highway + '|' + (r.controlNo || '');
-      if (seen[v]) return; seen[v] = 1;
-      h += '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>ทล.' + esc(r.highway) + ' ตอน ' + esc(r.section || r.controlNo) + (r.status === 'transferred' ? ' (โอนแล้ว)' : '') + '</option>';
-    });
-    if (sel && !seen[sel]) h += '<option value="' + esc(sel) + '" selected>ทล.' + esc(sel.split('|')[0]) + '</option>';
-    return h;
-  }
   function renderCover() {
     const p = $('[data-panel="cover"]');
     const r = rep();
@@ -1269,23 +1256,22 @@
     h += '</div>';
     // แต่ละเรื่อง = การ์ดแบบเดียวกับแท็บรายรหัสงาน: สไลด์ตัวอย่างด้านซ้าย ช่องกรอกด้านขวา
     probs.forEach(function (pr, pi) {
-      const t = RE.problemTitles(pr);
-      h += '<div class="card prob" data-pid="' + pr.id + '"><div class="card-head"><h3>เรื่องที่' + (pi + 1) + ': ' + esc(t[0]) + '</h3><div class="sp"></div>' +
+      h += '<div class="card prob" data-pid="' + pr.id + '"><div class="card-head"><h3>' + esc(probHeading(pr, pi)) + '</h3><div class="sp"></div>' +
         '<button class="btn btn-sm btn-danger" data-delprob="' + pr.id + '">ลบเรื่องนี้</button></div>' +
         '<div class="work"><div class="prob-prev" data-probprev="' + pr.id + '"></div><div class="prob-side">' +
-        '<div class="pf-head"><div><label class="f">ประเภท</label><select data-pf="kind">' + RE.PROBLEM_KINDS.map(function (k) { return '<option' + (k === pr.kind ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>' +
-        '<div><label class="f">สายทาง</label><select data-pf="routeSel">' + routeOptions(pr.route ? pr.route + '|' + (pr.ctrl || '') : '') + '</select></div>' +
-        '<div><label class="f">หัวเรื่อง (ว่าง = ตามประเภท)</label><input type="text" data-pf="title" placeholder="' + esc(RE.problemTitles(Object.assign({}, pr, { title: '' }))[0]) + '" value="' + esc(pr.title || '') + '"></div></div>';
+        '<div class="pf-head"><div><label class="f">หัวเรื่อง</label><input type="text" data-pf="title" value="' + esc(pr.title || '') + '"></div></div>';
       (pr.points || []).forEach(function (pt, k) {
         const slot = 'prob:' + pr.id + ':' + pt.id;
         const n = photosOf(slot).length;
-        const capText = typeof pt.text === 'string' ? pt.text : RE.problemCaption(pt);
+        const capText = typeof pt.text === 'string' ? pt.text.replace(/\r/g, '') : RE.problemCaption(pt);
         h += '<div class="pt" data-ptid="' + pt.id + '"><div class="pf-pt">' +
           '<span class="pt-no" title="จุดที่ ' + (k + 1) + '">' + (k + 1) + '</span>' +
-          '<div class="pf-text"><label class="f">ข้อความใต้หัวเรื่อง (พิมพ์ขึ้นบรรทัดใหม่ได้ตามต้องการ)</label><textarea data-tf="text" rows="4" placeholder="กม.44+000 ถึง กม.46+000 ทั้งสองด้าน&#10;ไหล่ทาง ถูกน้ำกัดเซาะ&#10;ลึก 30 ม.">' + esc(capText) + '</textarea></div>' +
+          '<div class="pf-text"><div class="rich-head"><span class="f">ข้อความใต้หัวเรื่อง</span><button type="button" class="btn btn-sm rich-b" data-boldbtn title="ตัวหนา (Ctrl+B)" aria-label="ตัวหนา" aria-pressed="false">B</button></div>' +
+          '<div class="rich" contenteditable="true" data-tf="text" role="textbox" aria-multiline="true" aria-label="ข้อความใต้หัวเรื่อง" spellcheck="false" data-ph="กม.44+000 ถึง กม.46+000 ทั้งสองด้าน&#10;ไหล่ทาง ถูกน้ำกัดเซาะ&#10;ลึก 30 ม.">' + richHtml(capText, RE.boldMask(pt, capText)) + '</div></div>' +
           '<button class="btn btn-icon btn-danger pt-del" data-delpt="' + pt.id + '" title="ลบจุดนี้" aria-label="ลบจุดนี้">✕</button></div>' +
           '<div class="pf-pt2">' +
-          '<button class="btn btn-pmgr" data-pmgr-pt="' + slot + '" data-ptno="' + (k + 1) + '" title="เพิ่ม/ลบ/เรียงลำดับรูป เลือกจุดกึ่งกลาง และแบบจัดวาง (แนะนำ 2 รูป: ภาพรวม + ภาพระยะใกล้)">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน' + (n ? ' (' + n + ' รูป)' : '') + '</button></div></div>';
+          '<button class="btn btn-pmgr" data-pmgr-pt="' + slot + '" data-ptno="' + (k + 1) + '" title="เพิ่ม/ลบ/เรียงลำดับรูป เลือกจุดกึ่งกลาง และแบบจัดวาง (แนะนำ 2 รูป: ภาพรวม + ภาพระยะใกล้)">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน' + (n ? ' (' + n + ' รูป)' : '') + '</button></div>' +
+          '<div><button type="button" class="btn btn-sm img-reset hidden" data-imgreset>คืนขนาดรูปเดิม</button></div></div>';
       });
       h += '<div class="prob-foot"><span class="small muted">แนะนำแนบ 2 รูปต่อเรื่อง: ภาพรวม + ภาพระยะใกล้</span></div>' +
         '</div></div></div>';
@@ -1295,6 +1281,7 @@
     p.innerHTML = h;
     renderCoverPreview();
     renderProblemPreviews();
+    bindRich(p);
 
     const saveCoverText = debounce(function () { run(function () { return saveReport({ meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim() }); }); }, 700);
     $('#meetingText').oninput = function () { liveCover(); saveCoverText(); };
@@ -1307,7 +1294,7 @@
     });
     $('#addProb').onclick = function () {
       const list = problems().slice();
-      list.push({ id: FBL.randomId(8), kind: 'อุทกภัย', route: '', ctrl: '', section: '', title: '', points: [{ id: FBL.randomId(6), side: 'ด้านขวาทาง', damage: 'ถูกน้ำกัดเซาะ' }] });
+      list.push({ id: FBL.randomId(8), title: '', points: [{ id: FBL.randomId(6), text: '', boldRanges: [] }] });
       saveProblems(list, true);
     };
     $$('[data-delprob]', p).forEach(function (b) {
@@ -1331,6 +1318,20 @@
         saveProblems(list, true);
       };
     });
+    // คืนขนาดรูปของจุดนั้นเป็นค่าเดิม
+    $$('[data-imgreset]', p).forEach(function (b) {
+      b.onclick = function () {
+        const box = b.closest('[data-pid]'), row = b.closest('[data-ptid]');
+        const list = clone(problems());
+        const pr = list.find(function (x) { return x.id === box.getAttribute('data-pid'); });
+        const pt = pr && pr.points.find(function (x) { return x.id === row.getAttribute('data-ptid'); });
+        if (!pt) return;
+        delete pt.imgBox;
+        setProbDraft(list);
+        renderProblemPreviews();
+        saveProblemsLater(list);
+      };
+    });
     // แก้ไขช่องต่าง ๆ: เก็บร่างไว้ในเครื่อง อัปเดตตัวอย่างทันที แล้วบันทึกเมื่อหยุดพิมพ์
     p.addEventListener('input', onProbField);
     p.addEventListener('change', onProbField);
@@ -1339,7 +1340,7 @@
       p.__zoomBound = true;
       p.addEventListener('click', function (ev) {
         const sl = ev.target.closest && ev.target.closest('.prob-prev .slide');
-        if (sl) zoomSlide(sl);
+        if (sl && !skipZoom) zoomSlide(sl);
       });
     }
   }
@@ -1347,7 +1348,9 @@
     const ov = document.createElement('div');
     ov.className = 'slide-zoom';
     ov.innerHTML = '<span class="zx" aria-hidden="true">✕</span>';
-    ov.appendChild(sl.cloneNode(true));
+    const copy = sl.cloneNode(true);
+    $$('.img-box', copy).forEach(function (b) { b.remove(); });
+    ov.appendChild(copy);
     const close = function () { ov.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = function (e) { if (e.key === 'Escape') close(); };
     ov.onclick = close;
@@ -1355,6 +1358,79 @@
     document.body.appendChild(ov);
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  // หัวการ์ดบนหน้าเว็บ (ไม่ใส่หัวเรื่อง = แสดงแค่ลำดับ)
+  function probHeading(pr, i) { const t = RE.problemTitle(pr); return 'เรื่องที่ ' + (i + 1) + (t ? ': ' + t : ''); }
+  /* ---------------- กล่องข้อความใต้หัวเรื่อง (เน้นตัวหนาบางคำได้แบบ Word) ----------------
+     เลือกคำแล้วกดปุ่ม B หรือ Ctrl+B ; เก็บเป็น text (ข้อความล้วน) + boldRanges (ช่วงตัวหนา) ; กล่องสูงตามข้อความเอง */
+  function richHtml(text, mask) {
+    let h = '', i = 0;
+    while (i < text.length) {
+      let j = i + 1;
+      while (j < text.length && mask[j] === mask[i]) j++;
+      const part = esc(text.slice(i, j));
+      h += mask[i] === '1' ? '<b>' + part + '</b>' : part;
+      i = j;
+    }
+    return h + (/\n$/.test(text) ? '<br>' : '');   // บรรทัดว่างท้ายสุดต้องมี <br> จึงจะเห็น
+  }
+  function readRich(root) {
+    let text = '', mask = '';
+    const add = function (s, bold) { text += s; mask += (bold ? '1' : '0').repeat(s.length); };
+    const newline = function () { if (text && text.slice(-1) !== '\n') add('\n', false); };
+    const walk = function (node) {
+      Array.prototype.forEach.call(node.childNodes, function (n) {
+        if (n.nodeType === 3) add(n.nodeValue.replace(/\r/g, ''), parseInt(getComputedStyle(n.parentNode).fontWeight, 10) >= 600);
+        else if (n.nodeName === 'BR') add('\n', false);
+        else if (n.nodeType === 1) {
+          const block = /^(DIV|P|LI)$/.test(n.nodeName);
+          if (block) newline();
+          walk(n);
+          if (block && n.nextSibling && n.nextSibling.nodeType === 3) newline();
+        }
+      });
+    };
+    walk(root);
+    let last = root;
+    while (last.lastChild) last = last.lastChild;
+    if (last.nodeName === 'BR' && text.slice(-1) === '\n') { text = text.slice(0, -1); mask = mask.slice(0, -1); }
+    const ranges = [];
+    mask.replace(/1+/g, function (m, at) { ranges.push({ s: at, e: at + m.length }); return m; });   // Firestore ไม่รับอาร์เรย์ซ้อน จึงเก็บเป็น {s, e}
+    return { text: text, ranges: ranges };
+  }
+  function syncBoldBtn() {
+    const ae = document.activeElement;
+    $$('[data-boldbtn]').forEach(function (b) {
+      const on = !!(ae && ae.classList && ae.classList.contains('rich') && b.closest('.pf-text').contains(ae) && document.queryCommandState('bold'));
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  document.addEventListener('selectionchange', syncBoldBtn);
+  function bindRich(root) {
+    $$('.rich', root).forEach(function (ed) {
+      ed.onkeydown = function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertLineBreak'); }
+        else if ((e.ctrlKey || e.metaKey) && /^[iu]$/i.test(e.key)) e.preventDefault();   // สไลด์รองรับเฉพาะตัวหนา
+      };
+      // วาง/ลากข้อความจากที่อื่น = เอาเฉพาะตัวหนังสือ ไม่เอารูปแบบติดมา
+      ed.onpaste = function (e) {
+        e.preventDefault();
+        const t = (e.clipboardData || window.clipboardData).getData('text/plain');
+        document.execCommand('insertText', false, t.replace(/\r\n?/g, '\n'));
+      };
+      ed.ondrop = function (e) { e.preventDefault(); };
+    });
+    $$('[data-boldbtn]', root).forEach(function (b) {
+      b.onmousedown = b.onpointerdown = function (e) { e.preventDefault(); };   // กดปุ่มแล้วคำที่เลือกไว้ไม่หลุด
+      b.onclick = function () {
+        const ed = $('.rich', b.closest('.pf-text'));
+        if (document.activeElement !== ed) ed.focus();
+        document.execCommand('styleWithCSS', false, false);
+        document.execCommand('bold');
+        syncBoldBtn();
+      };
+    });
+  }
   function onProbField(ev) {
     const el = ev.target;
     const box = el.closest('[data-pid]');
@@ -1362,22 +1438,17 @@
     const list = clone(problems());
     const pr = list.find(function (x) { return x.id === box.getAttribute('data-pid'); });
     if (!pr) return;
-    if (el.hasAttribute('data-pf')) {
-      const f = el.getAttribute('data-pf');
-      if (f === 'routeSel') {
-        const parts = el.value.split('|');
-        pr.route = parts[0] || ''; pr.ctrl = parts[1] || '';
-        pr.section = pr.route ? RE.sectionName(pr.route, pr.ctrl, null) : '';
-      } else pr[f] = el.value;
-    } else {
+    if (el.hasAttribute('data-pf')) pr[el.getAttribute('data-pf')] = el.value;
+    else {
       const pt = pr.points.find(function (x) { return x.id === el.closest('[data-ptid]').getAttribute('data-ptid'); });
-      const f = el.getAttribute('data-tf');
-      pt[f] = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value;
+      const t = readRich(el);
+      pt.text = t.text; pt.boldRanges = t.ranges;
+      delete pt.weight;
     }
     setProbDraft(list);
     renderProblemPreviews();
     const h3 = $('h3', box);
-    if (h3) h3.textContent = 'เรื่องที่ ' +(list.indexOf(pr) + 1) + ': ' + RE.problemTitles(pr)[0];
+    if (h3) h3.textContent = probHeading(pr, list.indexOf(pr));
     saveProblemsLater(list);
   }
   /* ---------------- บันทึกเรื่องปัญหา ----------------
@@ -1427,9 +1498,99 @@
     problems().forEach(function (pr) {
       const el = $('[data-probprev="' + pr.id + '"]');
       if (!el) return;
-      el.innerHTML = problemSpecs(pr).map(slideHtml).join('');
+      const specs = problemSpecs(pr);
+      el.innerHTML = specs.map(function (s) { return slideHtml(s); }).join('');
+      decorateImgBoxes(pr, el, specs);
     });
   }
+  /* ---------------- ลากกรอบรูปหน้าปัญหา (แบบ Microsoft Office) ----------------
+     คลิกรูป = เลือก · ลากกลางรูป = ย้าย · ลากมุม = ย่อ/ขยายคงสัดส่วน · ลากขอบ = ปรับกว้างหรือสูง
+     เก็บที่ problems[].points[].imgBox = { x, y, w, h } (นิ้วบนสไลด์) ; หลายรูปในจุดเดียว = ปรับทั้งชุด */
+  let selImg = null;     // id ของจุดที่เลือกรูปอยู่
+  let skipZoom = false;  // การคลิกครั้งนี้ใช้เลือก/ยกเลิกเลือกรูป ไม่ต้องขยายสไลด์
+  function decorateImgBoxes(pr, el, specs) {
+    const card = el.closest('.card');
+    (pr.points || []).forEach(function (pt, i) {
+      const spec = specs[Math.floor(i / 3)], b = spec && spec.boxes[i % 3];
+      const btn = card && $('[data-ptid="' + pt.id + '"] [data-imgreset]', card);
+      if (btn) btn.classList.toggle('hidden', !pt.imgBox);
+      if (!b || !b.photos) return;
+      const d = document.createElement('div');
+      d.className = 'img-box' + (selImg === pt.id ? ' on' : '');
+      d.title = 'คลิกแล้วลากเพื่อย้ายหรือย่อ/ขยายรูป';
+      d.style.cssText = 'left:' + (b.x / 20 * 100) + '%;top:' + (b.y / 11.25 * 100) + '%;width:' + (b.w / 20 * 100) + '%;height:' + (b.h / 11.25 * 100) + '%';
+      d.innerHTML = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(function (h) { return '<i data-h="' + h + '"></i>'; }).join('');
+      d.__img = { pid: pr.id, ptid: pt.id, box: b };
+      el.children[Math.floor(i / 3)].appendChild(d);
+    });
+  }
+  // กรอบใหม่หลังลาก: h = มุม/ขอบที่ลาก ('' = ย้าย) · dx, dy = ระยะลาก (นิ้ว)
+  function draggedBox(s, h, dx, dy) {
+    const L = RE.PROB_IMG, top = Math.min(s.minTop, L.bottom - L.minH);
+    const clamp = function (v, lo, hi) { return Math.min(Math.max(v, lo), Math.max(lo, hi)); };
+    let l = s.x, t = s.y, r = s.x + s.w, b = s.y + s.h;
+    if (!h) return { x: clamp(l + dx, L.x0, L.x1 - s.w), y: clamp(t + dy, top, L.bottom - s.h), w: s.w, h: s.h };
+    const west = h.indexOf('w') >= 0, east = h.indexOf('e') >= 0, north = h.indexOf('n') >= 0, south = h.indexOf('s') >= 0;
+    if (h.length === 2) {   // มุม: คงสัดส่วน มุมตรงข้ามอยู่กับที่
+      const kx = (s.w + (west ? -dx : dx)) / s.w, ky = (s.h + (north ? -dy : dy)) / s.h;
+      const max = Math.min((west ? r - L.x0 : L.x1 - l) / s.w, (north ? b - top : L.bottom - t) / s.h);
+      const k = Math.min(max, Math.max(Math.abs(kx - 1) > Math.abs(ky - 1) ? kx : ky, L.minW / s.w, L.minH / s.h));
+      const w = s.w * k, hh = s.h * k;
+      return { x: west ? r - w : l, y: north ? b - hh : t, w: w, h: hh };
+    }
+    if (west) l = clamp(l + dx, L.x0, r - L.minW);
+    if (east) r = clamp(r + dx, l + L.minW, L.x1);
+    if (north) t = clamp(t + dy, top, b - L.minH);
+    if (south) b = clamp(b + dy, t + L.minH, L.bottom);
+    return { x: l, y: t, w: r - l, h: b - t };
+  }
+  function selectImg(ptid) {
+    selImg = ptid;
+    $$('.img-box').forEach(function (d) { d.classList.toggle('on', !!d.__img && d.__img.ptid === ptid); });
+  }
+  function onImgPointerDown(ev) {
+    const d = ev.target.closest && ev.target.closest('.img-box');
+    skipZoom = !!(d || selImg);
+    if (!d || !d.__img) { if (selImg) selectImg(null); return; }
+    const info = d.__img, wasSel = selImg === info.ptid;
+    selectImg(info.ptid);
+    // จอสัมผัส: แตะครั้งแรก = เลือกเท่านั้น (ยังเลื่อนหน้าจอได้) เลือกแล้วจึงลาก
+    if (ev.button !== 0 || (ev.pointerType !== 'mouse' && !wasSel)) return;
+    ev.preventDefault();
+    const h = ev.target.getAttribute('data-h') || '', k = 20 / d.parentNode.getBoundingClientRect().width;
+    const x0 = ev.clientX, y0 = ev.clientY, mk = S.mk;
+    let box = null;
+    const apply = function () {
+      const list = clone(problems());
+      const pr = list.find(function (x) { return x.id === info.pid; });
+      const pt = pr && (pr.points || []).find(function (x) { return x.id === info.ptid; });
+      if (!pt || S.mk !== mk) return null;
+      pt.imgBox = box;
+      setProbDraft(list);
+      return list;
+    };
+    const move = function (e) {
+      if (e.pointerId !== ev.pointerId) return;
+      if (!box && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) < 4) return;   // คลิกเฉย ๆ ไม่ถือว่าลาก
+      const n = draggedBox(info.box, h, (e.clientX - x0) * k, (e.clientY - y0) * k);
+      box = {};
+      ['x', 'y', 'w', 'h'].forEach(function (f) { box[f] = Math.round(n[f] * 1000) / 1000; });
+      if (apply()) renderProblemPreviews();
+    };
+    const end = function (e) {
+      if (e.pointerId !== ev.pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      const list = box && apply();
+      if (list) saveProblemsLater(list);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
+  document.addEventListener('pointerdown', onImgPointerDown);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && selImg) selectImg(null); });
 
   /* ======================================================================
      ④ แผน-ผล

@@ -1325,21 +1325,11 @@
     } finally { URL.revokeObjectURL(url); }
   };
 
-  /* ---------------- ปัญหา อุปสรรค (แบบฟอร์มมีโครงสร้าง) ----------------
-     pr = { kind: 'อุทกภัย' | ..., title (ข้อความหัวเรื่องเอง ถ้าไม่ใส่สร้างให้), route, ctrl, section,
-            points: [{ km, side, object, damage, length, width, depth, extra }] }            */
-  RE.PROBLEM_KINDS = ['อุทกภัย', 'ดินสไลด์ / ดินทรุด', 'ต้นไม้ล้มขวางทาง', 'ผิวทางชำรุดเสียหาย', 'อุบัติเหตุทำทรัพย์สินเสียหาย', 'อื่น ๆ'];
-  RE.problemTitles = function (pr) {
-    const t1 = pr.title || (pr.kind === 'อุทกภัย' ? 'รายงานปัญหา อุปสรรค'
-      : pr.kind && pr.kind !== 'อื่น ๆ' ? 'รายงานปัญหา ' + pr.kind : 'รายงานปัญหา อุปสรรค');
-    let t2 = '';
-    if (pr.route) {
-      // ชื่อตอนดึงจากช่องสายทางเสมอ (ไม่ใช้ค่าที่เคยพิมพ์เก็บไว้)
-      const sec = RE.sectionName(pr.route, pr.ctrl || '', null);
-      t2 = 'ทางหลวงหมายเลข ' + pr.route + (sec ? ' ตอน ' + sec : '');
-    }
-    return [t1, t2];
-  };
+  /* ---------------- ปัญหา อุปสรรค ----------------
+     pr = { title (หัวเรื่อง ไม่ใส่ = ว่าง),
+            points: [{ text, boldRanges, imgBox ; ข้อมูลเก่า: km, side, object, damage, length, width, depth, extra }] }
+     ข้อมูลเก่าอาจมี kind, route, ctrl, section ค้างอยู่ — ไม่ใช้แล้ว                       */
+  RE.problemTitle = function (pr) { return String(pr.title || '').trim(); };
   function m2(v) { const n = Number(v); return v === '' || v == null || !isFinite(n) ? '' : RE.fmt(n, 2); }
   RE.problemCaption = function (pt) {
     // ข้อความที่พิมพ์เอง (จัดบรรทัดเอง) ใช้ตามนั้น; ข้อมูลเก่าที่แยกช่องยังประกอบข้อความให้เหมือนเดิม
@@ -1353,30 +1343,73 @@
     return [l1, l2, dims.join(' / '), pt.extra || ''].filter(Boolean).join('\n');
   };
 
+  // ตัวหนารายตัวอักษร: คืนสตริง '1'/'0' ยาวเท่า raw
+  // pt.boldRanges = [[เริ่ม, จบ], ...] ตำแหน่งใน pt.text ; ยังไม่เคยมี (ข้อมูลเก่า) = หนาทั้งหมด เว้นแต่ pt.weight = 'normal'
+  RE.boldMask = function (pt, raw) {
+    if (!Array.isArray(pt.boldRanges)) return (pt.weight === 'normal' ? '0' : '1').repeat(raw.length);
+    const m = new Array(raw.length).fill('0');
+    pt.boldRanges.forEach(function (r) {
+      const a = Array.isArray(r) ? r : [r.s, r.e];
+      for (let i = Math.max(0, a[0]); i < Math.min(raw.length, a[1]); i++) m[i] = '1';
+    });
+    return m.join('');
+  };
+  // ข้อความใต้หัวเรื่อง (ตัดบรรทัดว่างหน้า/ช่องว่างท้ายแล้ว) พร้อมตัวหนาที่ตำแหน่งตรงกัน
+  RE.problemRich = function (pt) {
+    const text = RE.problemCaption(pt);
+    const raw = typeof pt.text === 'string' ? pt.text.replace(/\r/g, '') : text;
+    const lead = raw.length - raw.replace(/^\n+/, '').length;
+    return { text: text, mask: RE.boldMask(pt, raw).substr(lead, text.length) };
+  };
+  // ใส่ข้อความ + ตัวหนาลงชิ้นข้อความของสไลด์: หนาเหมือนกันทั้งชิ้น = ข้อความธรรมดา ; ปนกัน = แยกเป็นช่วง (runs)
+  function richEl(base, text, mask) {
+    const seen = {};
+    for (let i = 0; i < text.length; i++) if (!/\s/.test(text[i])) seen[mask[i]] = 1;
+    if (!(seen['1'] && seen['0'])) return Object.assign({}, base, { text: text, bold: !!seen['1'] });
+    const runs = [];
+    let bold = false;
+    for (let i = 0; i < text.length; i++) {
+      if (!/\s/.test(text[i])) bold = mask[i] === '1';
+      else if (!runs.length) bold = mask[i] === '1';
+      // บรรทัดว่างใส่ช่องว่างไว้ 1 ตัว ไม่งั้นไฟล์ PowerPoint จะยุบบรรทัดหาย
+      const ch = text[i] === '\n' && (i === 0 || text[i - 1] === '\n') ? ' \n' : text[i];
+      const last = runs[runs.length - 1];
+      if (last && last.bold === bold) last.text += ch; else runs.push({ text: ch, bold: bold });
+    }
+    if (/\n$/.test(text)) runs[runs.length - 1].text += ' ';   // บรรทัดว่างท้ายชิ้นก็ต้องไม่หายเช่นกัน
+    return Object.assign({}, base, { text: text, bold: false, runs: runs });
+  }
+
   // บรรทัดรายการ: ขึ้นต้นด้วย - – — • * หรือเลขข้อ "1." "1)"
   const BULLET_RE = /^\s*(?:[-–—•*●▪]|\d{1,2}[.)](?=\s))/;
   // แบ่งข้อความเป็นช่วง ๆ ตามบรรทัดธรรมดา / บรรทัดรายการที่อยู่ติดกัน (บรรทัดว่างนับรวมกับช่วงก่อนหน้า)
-  RE.textBlocks = function (text) {
+  RE.textBlocks = function (text, mask) {
+    let pos = 0;
     return String(text || '').split('\n').reduce(function (out, line) {
       const last = out[out.length - 1];
       const bullet = line.trim() ? BULLET_RE.test(line) : !!(last && last.bullet);
-      if (bullet) line = line.trim();   // ช่องว่างหน้าขีดไม่เท่ากันก็ยังตรงกัน
-      if (last && last.bullet === bullet) last.lines.push(line); else out.push({ bullet: bullet, lines: [line] });
+      let from = pos;
+      pos += line.length + 1;
+      if (bullet) { from += line.length - line.replace(/^\s+/, '').length; line = line.trim(); }   // ช่องว่างหน้าขีดไม่เท่ากันก็ยังตรงกัน
+      const m = String(mask || '').substr(from, line.length);
+      if (last && last.bullet === bullet) { last.lines.push(line); last.masks.push(m); } else out.push({ bullet: bullet, lines: [line], masks: [m] });
       return out;
     }, []);
   };
-
   // pr: ปัญหา 1 เรื่อง, pts: จุดที่อยู่ในสไลด์นี้ (ไม่เกิน 3), photosByPoint: [[{id,w,h,fx,fy}]]
   RE.slideProblem = function (pr, pts, photosByPoint, choices, pageNo, pageCount) {
     const els = [{ type: 'bg', src: A('frame-problem.jpg') }];
-    const tt = RE.problemTitles(pr);
-    if (pageCount > 1) tt[0] += ' (' + pageNo + '/' + pageCount + ')';
-    // กล่องหัวเรื่องสูงตามจำนวนบรรทัดจริง แล้วข้อความใต้หัวเรื่องต่อลงมาทันที (หัวเรื่องบรรทัดเดียวใช้ตัวใหญ่ขึ้น)
-    const heads = tt.filter(Boolean), headSize = heads.length > 1 ? 22 : 26;
-    const headLines = heads.reduce(function (s, t) { return s + Math.max(1, Math.ceil(textWidthIn(t, headSize) * 1.08 / 17.2)); }, 0);
+    let head = RE.problemTitle(pr);
+    if (head && pageCount > 1) head += ' (' + pageNo + '/' + pageCount + ')';
+    // กล่องหัวเรื่องสูงตามจำนวนบรรทัดจริง แล้วข้อความใต้หัวเรื่องต่อลงมาทันที (ไม่ใส่หัวเรื่อง = ไม่มีกล่อง)
+    const headSize = 26;
+    const headLines = head ? Math.max(1, Math.ceil(textWidthIn(head, headSize) * 1.08 / 17.2)) : 0;
     const headY = headLines > 1 ? 0.25 : 0.4, headH = headLines * headSize / 72 * 1.2 * 1.35 + 0.1;
-    els.push({ type: 'text', x: 2.4, y: headY, w: 17.3, h: headH, text: heads.join('\n'), size: headSize, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.35 });
-    pts = (pts && pts.length ? pts : [{}]).slice(0, 3).map(function (p) { return { caption: RE.problemCaption(p) }; });
+    if (head) els.push({ type: 'text', x: 2.4, y: headY, w: 17.3, h: headH, text: head, size: headSize, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.35 });
+    pts = (pts && pts.length ? pts : [{}]).slice(0, 3).map(function (p) {
+      const t = RE.problemRich(p);
+      return { caption: t.text, mask: t.mask, imgBox: p.imgBox };
+    });
     const n = pts.length, X0 = 2.65, W = 16.8, gap = 0.35;
     const cw = (W - gap * (n - 1)) / n;
     const layouts = [];
@@ -1390,30 +1423,42 @@
     };
     let capSize = n === 1 ? 22 : 18;
     const SOFT_SIZE = 16, MIN_SIZE = 12;
-    const needH = function (size) { return pts.reduce(function (m, p) { return Math.max(m, capLines(p.caption, size) * size / 72 * LH + 0.1); }, 0); };
+    const ptH = function (p, size) { return capLines(p.caption, size) * size / 72 * LH + 0.1; };
+    const needH = function (size) { return pts.reduce(function (m, p) { return Math.max(m, ptH(p, size)); }, 0); };
     while (capSize > SOFT_SIZE && needH(capSize) > CAP_SOFT) capSize--;
     while (capSize > MIN_SIZE && needH(capSize) > CAP_MAX) capSize--;
     // รูปอยู่ตำแหน่งและขนาดคงที่ (เริ่มคิดที่ 1.75 สูงข้อความอย่างน้อย 1.5) ; ข้อความอยู่กึ่งกลางช่องว่างระหว่างหัวเรื่องกับรูป
     const textH = Math.min(CAP_MAX, Math.max(CAP_H, needH(capSize)));
     const photoY = Math.max(1.75, CAP_Y) + Math.max(1.5, textH) + 0.15;
-    const capH = photoY - 0.15 - CAP_Y;
+    // ผู้ใช้ลากกรอบรูปรายจุดเอง (imgBox) ; ไม่เคยลาก = ตำแหน่งและขนาดเดิม
+    // ลากรูปขึ้นไปในพื้นที่ข้อความ = ลดขนาดตัวอักษรให้ยังพอดี (ไม่ต่ำกว่า MIN_SIZE) และรูปไม่ทับข้อความ
+    const minTop = function (p) { return CAP_Y + ptH(p, MIN_SIZE) + 0.15; };
+    const areas = pts.map(function (p, i) {
+      return p.imgBox ? RE.fitImgBox(p.imgBox, minTop(p)) : { x: X0 + i * (cw + gap), y: photoY, w: cw, h: PHOTO_BOTTOM - photoY };
+    });
+    pts.forEach(function (p, i) {
+      if (p.imgBox) while (capSize > MIN_SIZE && CAP_Y + ptH(p, capSize) + 0.15 > areas[i].y + 0.001) capSize--;
+    });
+    const boxes = [];
     pts.forEach(function (pt, i) {
       const x = X0 + i * (cw + gap);
-      const cap = { type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: true, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 };
-      const blocks = RE.textBlocks(cap.text);
-      if (!blocks.some(function (b) { return b.bullet; })) els.push(cap);
+      const capH = Math.min(photoY, areas[i].y) - 0.15 - CAP_Y;
+      const cap = { type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: false, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 };
+      const blocks = RE.textBlocks(cap.text, pt.mask);
+      if (!blocks.some(function (b) { return b.bullet; })) els.push(richEl(cap, cap.text, pt.mask));
       else {
         // มีบรรทัดรายการ: ชิดซ้ายให้ขีดตรงกัน โดยวางทั้งชุดไว้กลางช่อง ; บรรทัดธรรมดายังอยู่กึ่งกลาง
-        blocks.forEach(function (b) { b.text = b.lines.join('\n'); b.h = capLines(b.text, capSize) * capSize / 72 * LH; });
+        blocks.forEach(function (b) { b.text = b.lines.join('\n'); b.mask = b.masks.join('0'); b.h = capLines(b.text, capSize) * capSize / 72 * LH; });
         let y = CAP_Y + Math.max(0, (capH - blocks.reduce(function (s, b) { return s + b.h; }, 0)) / 2);
         blocks.forEach(function (b) {
           const bw = b.bullet ? Math.min(cw, b.lines.reduce(function (m, l) { return Math.max(m, textWidthIn(l, capSize)); }, 0) * 1.1 + 0.25) : cw;
-          els.push(Object.assign({}, cap, { x: x + (cw - bw) / 2, y: y, w: bw, h: b.h, text: b.text, align: b.bullet ? 'left' : 'center' }));
+          els.push(richEl(Object.assign({}, cap, { x: x + (cw - bw) / 2, y: y, w: bw, h: b.h, align: b.bullet ? 'left' : 'center' }), b.text, b.mask));
           y += b.h;
         });
       }
-      const area = { x: x, y: photoY, w: cw, h: PHOTO_BOTTOM - photoY };
+      const area = areas[i];
       const ph = (photosByPoint[i] || []);
+      boxes.push({ x: area.x, y: area.y, w: area.w, h: area.h, minTop: minTop(pt), photos: ph.length });
       const lay = RE.layout(ph, area, 0.1, choices ? choices[i] : null);
       layouts.push(lay);
       if (!ph.length) els.push(Object.assign({ type: 'placeholder', text: 'ยังไม่มีรูป' }, area));
@@ -1422,7 +1467,16 @@
         els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, x: c.x, y: c.y, w: c.w, h: c.h });
       });
     });
-    return { kind: 'problem', title: tt[0], els: els, layouts: layouts };
+    return { kind: 'problem', title: head || 'ปัญหา อุปสรรค', els: els, layouts: layouts, boxes: boxes };   // title = ชื่อในรายการสไลด์ (ไม่ได้วาดลงสไลด์)
+  };
+  // ขอบเขตที่ลากรูปหน้าปัญหาได้ = พื้นที่สีขาวของกรอบสไลด์ (หน่วยนิ้ว)
+  RE.PROB_IMG = { x0: 2.45, x1: 19.75, bottom: 10.85, minW: 2, minH: 1.2 };
+  // บีบกรอบรูปให้อยู่ในขอบเขต และขอบบนไม่สูงกว่า minTop (ใต้ข้อความ)
+  RE.fitImgBox = function (b, minTop) {
+    const L = RE.PROB_IMG;
+    const clamp = function (v, lo, hi) { v = Number(v); return Math.min(hi, Math.max(lo, isFinite(v) ? v : lo)); };
+    const w = clamp(b.w, L.minW, L.x1 - L.x0), top = Math.min(minTop, L.bottom - L.minH), h = clamp(b.h, L.minH, L.bottom - top);
+    return { x: clamp(b.x, L.x0, L.x1 - w), y: clamp(b.y, top, L.bottom - h), w: w, h: h };
   };
 
   // ตรากรมขนาดเล็กมุมซ้ายบน — อยู่ในภาพกรอบทุกแบบ (วัดจากภาพ 1920×1080: กลาง 123.5,84.5 px กว้าง ~101 px)

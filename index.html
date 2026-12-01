@@ -482,8 +482,7 @@ table.pend tr.skip td:last-child{opacity:1}
 /* การ์ดเรื่องปัญหา = แบบเดียวกับการ์ดรายรหัสงาน (.work: สไลด์ซ้าย ช่องกรอกขวา) */
 .prob-prev{display:grid;gap:12px;min-width:0}
 .prob-prev .slide{cursor:zoom-in}
-.prob-side .pf-head{grid-template-columns:120px minmax(0,1fr)}
-.prob-side .pf-head>div:nth-child(3){grid-column:1/-1}
+.prob-side .pf-head{grid-template-columns:minmax(0,1fr)}
 .prob-side .pt:first-of-type{margin-top:12px}
 .pt{border-top:1px dashed var(--line);padding-top:8px;margin-top:8px}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
@@ -494,13 +493,36 @@ details.prev .slide{cursor:zoom-in}
 .slide-zoom .slide{width:min(96vw,calc((100vh - 48px) * 20 / 11.25));cursor:zoom-out}
 .slide-zoom .zx{position:absolute;top:14px;right:18px;color:#fff;font-size:30px;line-height:1}
 .pf-pt{display:grid;grid-template-columns:30px 1fr 30px;gap:8px;align-items:start}
-.pf-pt .pt-no,.pf-pt .pt-del{margin-top:22px}
-.pf-text textarea{width:100%;resize:vertical;min-height:84px;font:inherit;line-height:1.5;white-space:pre-wrap}
+.pf-pt .pt-no,.pf-pt .pt-del{margin-top:36px}
+.rich-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.rich-head .f{font-size:13px;color:var(--ink-soft);font-weight:600}
+.rich-b{min-width:36px;justify-content:center;font-weight:700}
+.rich-b.on{background:var(--navy-800);border-color:var(--navy-800);color:#fff}
+.rich{width:100%;min-height:84px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:400}
+.rich:focus{outline:2px solid #9cc0ea;border-color:#6c9fd8}
+.rich b,.rich strong{font-weight:700}
+.rich:empty::before{content:attr(data-ph);color:var(--ink-mute);pointer-events:none}
+@media (max-width:900px){.rich{font-size:16px}}
 .pf-pt2{display:flex;gap:8px;align-items:end;margin-top:6px;flex-wrap:wrap}
 .pf-pt2 .pf-extra{flex:1;min-width:200px}
 .pf-pt2 .btn-pmgr{padding:5px 12px;font-size:13px;white-space:nowrap}
 .pt-no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--navy-100);color:var(--navy-800);font-weight:700;font-size:13px}
 .pt-del{padding:0;width:26px;height:26px;justify-content:center;line-height:1}
+.img-reset{margin-top:8px}
+/* กรอบลากปรับรูปบนสไลด์ตัวอย่าง */
+.slide .img-box{cursor:pointer;z-index:4;user-select:none;-webkit-user-select:none}
+.slide .img-box:hover{outline:2px dashed var(--blue)}
+.slide .img-box.on{cursor:move;outline:2px solid var(--blue);touch-action:none}
+.img-box i{position:absolute;display:none;width:14px;height:14px;margin:-7px 0 0 -7px;background:#fff;border:2px solid var(--blue);border-radius:50%;touch-action:none}
+.img-box.on i{display:block}
+.img-box i[data-h="nw"]{left:0;top:0;cursor:nwse-resize}
+.img-box i[data-h="n"]{left:50%;top:0;cursor:ns-resize}
+.img-box i[data-h="ne"]{left:100%;top:0;cursor:nesw-resize}
+.img-box i[data-h="e"]{left:100%;top:50%;cursor:ew-resize}
+.img-box i[data-h="se"]{left:100%;top:100%;cursor:nwse-resize}
+.img-box i[data-h="s"]{left:50%;top:100%;cursor:ns-resize}
+.img-box i[data-h="sw"]{left:0;top:100%;cursor:nesw-resize}
+.img-box i[data-h="w"]{left:0;top:50%;cursor:ew-resize}
 .prob-foot{display:flex;gap:10px;align-items:center;margin-top:8px}
 details.prev{margin-top:8px}
 details.prev>summary{cursor:pointer;font-size:13px;color:var(--ink-soft);user-select:none}
