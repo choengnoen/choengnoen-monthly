@@ -1148,6 +1148,75 @@
       '<b>เทียบ Unit Cost</b><span>บาท/' + esc(row.unit) + '</span></div>' +
       bar('uc-act', 'หมวด', row.actual) + (row.price ? bar('uc-dist', 'แขวง', row.price) : '') + diff + '</div>';
   }
+  // รายละเอียดค่าใช้จ่ายของสไลด์: รวมรายการย่อยจากทุกไฟล์ (ราคา/อัตราต่างกัน = แยกบรรทัด) · แรงงานไม่แสดงชื่อ แสดงเป็นจำนวนคน
+  function costDetailData(a) {
+    const groups = [['mat', 'วัสดุ'], ['lab', 'แรงงาน'], ['rent', 'เครื่องจักร'], ['fuel', 'น้ำมันเชื้อเพลิง']];
+    const by = { mat: {}, lab: {}, rent: {}, fuel: {} };
+    const add = function (cat, key, name, unit, price, qty, amount, person) {
+      if (!qty && !amount) return;
+      const x = by[cat][key] = by[cat][key] || { name: name, unit: unit, price: price, qty: 0, amount: 0, people: {} };
+      x.qty += qty || 0; x.amount += amount || 0;
+      if (person) x.people[person] = true;
+    };
+    (a.records || []).forEach(function (r) {
+      (r.materials || []).forEach(function (m) {
+        const name = m.name + (m.spec ? ' ' + m.spec : '');
+        add('mat', [name, m.unit, m.price].join('|'), name, m.unit || '', m.price, m.qty, m.amount);
+      });
+      (r.labor || []).forEach(function (l) { add('lab', String(l.rate), '', 'ชม.', l.rate, l.hours, l.amount, l.name); });
+      (r.machines || []).forEach(function (m) {
+        if (m.rent) add('rent', m.no + '|' + m.rate, 'หมายเลข ' + m.no, 'ชม.', m.rate, m.hours, m.rent);
+        add('fuel', m.fuelType + '|' + m.fuelPrice, m.fuelType || 'น้ำมัน', 'ลิตร', m.fuelPrice, m.fuelQty, m.fuelAmount);
+      });
+    });
+    return groups.map(function (g) {
+      const items = Object.keys(by[g[0]]).map(function (k) {
+        const x = by[g[0]][k];
+        if (g[0] === 'lab') x.name = 'คนงาน ' + Object.keys(x.people).length + ' คน';
+        x.amount = round2(x.amount);
+        return x;
+      }).sort(function (x, y) { return y.amount - x.amount; });
+      const sum = round2(items.reduce(function (s, x) { return s + x.amount; }, 0));
+      const total = a[g[0]] || 0;
+      return { cat: g[0], label: g[1], total: total, items: items, sum: sum, mismatch: items.length > 0 && Math.abs(sum - total) > 1 };
+    });
+  }
+  const costOpen = {};   // 'รหัสงาน|หมวด' → true/false ที่ผู้ใช้กดเอง (ไม่เคยกด = เปิดเฉพาะวัสดุ)
+  function costIsOpen(code, cat) { const v = costOpen[code + '|' + cat]; return v === undefined ? cat === 'mat' : v; }
+  function costDetailHtml(a) {
+    const cats = costDetailData(a), code = esc(a.code);
+    const allOpen = cats.filter(function (c) { return c.items.length; }).every(function (c) { return costIsOpen(a.code, c.cat); });
+    let h = '<div class="cd" data-cd="' + code + '"><div class="cd-head"><b>รายละเอียดค่าใช้จ่าย</b>' +
+      (cats.some(function (c) { return c.items.length; }) ? '<button type="button" class="cd-all">' + (allOpen ? 'ย่อทั้งหมด' : 'เปิดทั้งหมด') + '</button>' : '') + '</div>';
+    cats.forEach(function (c) {
+      const pct = a.total > 0 && c.total > 0 ? '<small>' + Math.round(c.total / a.total * 100) + '%</small>' : '';
+      const head = '<b>' + c.label + '</b>' + pct + '<span class="cd-amt">' + (c.total ? RE.fmt(c.total) : '–') + '</span>';
+      if (!c.items.length) {
+        h += '<div class="cd-row cd-none"><div class="cd-sum">' + head + '</div>' + (c.total ? '<div class="cd-warn">ไฟล์ไม่มีรายการย่อย</div>' : '') + '</div>';
+        return;
+      }
+      h += '<details class="cd-row" data-cat="' + c.cat + '"' + (costIsOpen(a.code, c.cat) ? ' open' : '') + '><summary class="cd-sum">' + head + '</summary>' +
+        c.items.map(function (x) {
+          return '<div class="cd-item"><div>' + esc(x.name) + '<small>' + RE.fmtQty(x.qty) + ' ' + esc(x.unit) + ' × ' + RE.fmt(x.price) + '</small></div><span>' + RE.fmt(x.amount) + '</span></div>';
+        }).join('') +
+        (c.mismatch ? '<div class="cd-warn">รายการย่อยรวม ' + RE.fmt(c.sum) + ' ไม่ตรงกับยอดค่าใช้จ่าย</div>' : '') + '</details>';
+    });
+    return h + '</div>';
+  }
+  function bindCostDetail(p) {
+    $$('[data-cd]', p).forEach(function (box) {
+      const code = box.getAttribute('data-cd'), btn = $('.cd-all', box), rows = $$('details[data-cat]', box);
+      const label = function () { if (btn) btn.textContent = rows.every(function (d) { return d.open; }) ? 'ย่อทั้งหมด' : 'เปิดทั้งหมด'; };
+      rows.forEach(function (d) {
+        d.ontoggle = function () { costOpen[code + '|' + d.getAttribute('data-cat')] = d.open; label(); };
+      });
+      if (btn) btn.onclick = function () {
+        const open = !rows.every(function (d) { return d.open; });
+        rows.forEach(function (d) { d.open = open; costOpen[code + '|' + d.getAttribute('data-cat')] = open; });
+        label();
+      };
+    });
+  }
   function workSummaryHtml(a) {
     const qty = a.qtyParts.map(function (q) { return '<div><b>' + RE.fmtQty(q.qty) + '</b> <i>' + esc(q.unit) + '</i></div>'; }).join('');
     // สไลด์รวมหน่วยเดียว: บนสไลด์มี Unit Cost รวมทั้งกลุ่ม จึงแสดงไว้เหนือการ์ดเทียบรายรหัสด้วย
@@ -1156,7 +1225,7 @@
     return '<div class="wsum"><div class="whero">' +
       '<div class="wh wh-qty"><span>ปริมาณรวม</span><div>' + qty + '</div></div>' +
       '<div class="wh wh-cost"><span>ค่าใช้จ่ายรวม</span><div><div><b>' + RE.fmt(a.total) + '</b> <i>บาท</i></div></div></div></div>' +
-      whole + unitCostRows(a).map(function (row) { return unitCostHtml(a, row); }).join('') +
+      costDetailHtml(a) + whole + unitCostRows(a).map(function (row) { return unitCostHtml(a, row); }).join('') +
       '<div class="wchips"><span><b>' + a.count + '</b> ไฟล์</span><span><b>' + a.days + '</b> วันทำงาน</span>' +
       '<span><b>' + a.lines.length + '</b> ' + (a.merged ? 'รายการสายทาง' : 'สายทาง') + '</span></div></div>';
   }
@@ -1202,6 +1271,7 @@
     });
     h += '<datalist id="unitList"><option>ตร.ม.</option><option>ม.</option><option>ต้น</option><option>จุด</option><option>แห่ง</option><option>ลบ.ม.</option><option>ตัน</option><option>ชุด</option><option>ป้าย</option><option>งาน</option></datalist>';
     p.innerHTML = h;
+    bindCostDetail(p);
     $$('[data-pmgr]', p).forEach(function (b) {
       b.onclick = function () {
         const code = b.getAttribute('data-pmgr');
