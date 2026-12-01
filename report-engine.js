@@ -1516,14 +1516,20 @@
     const p = ctx.photo;
     if (p) els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, soft: 0.14, x: 2.583, y: 0.375, w: 17.083, h: 10.514 });
     if (p || lines.join('\n') !== DEF) {
-      // ป้ายสีทองวาดทับตำแหน่งเดิม (สูงขึ้นตามจำนวนบรรทัด) · ข้อความยาวเกินป้ายจะย่อตัวอักษรเอง
+      // แผ่นขาวขอบฟุ้งรองหลังข้อความแบบหน้าปก (กว้างตามความยาวข้อความ) · ข้อความยาวจะย่อตัวอักษรเอง
       const longest = Math.max.apply(null, lines.map(function (s) { return textWidthIn(s, 40); }));
       const size = Math.max(14, Math.floor(40 * Math.min(1, 5.7 / (longest * 1.05), 4 / lines.length)));
-      const pitch = size / 72 * 1.5, extra = (lines.length - 1) * pitch;
-      els.push({ type: 'image', src: A('end-badge.png'), x: 12.583, y: 0.99, w: 6.646, h: 1.375 + extra });
+      const pitch = size / 72 * 1.55, B = 0.2;
+      // ใช้รูปเดิมของระบบ: ในภาพมีป้ายสีทองและข้อความเดิมอยู่ ต้องปิดทับด้วยแผ่นขาวทึบก่อน
+      if (!p) els.push({ type: 'softbox', x: 12.45, y: 0.85, w: 6.9, h: 1.65 + (lines.length - 1) * pitch, blur: B, opacity: 1 });
+      const boxes = [], texts = [];
       lines.forEach(function (s, i) {
-        els.push({ type: 'text', x: 12.756, y: 1.24 + i * pitch, w: 6.3, h: 0.875, text: s, size: size, bold: true, color: NAVY, align: 'center', valign: 'middle' });
+        const t = { type: 'text', x: 12.756, y: 1.24 + i * pitch, w: 6.3, h: 0.875, text: s, size: size, bold: true, color: NAVY, align: 'center', valign: 'middle' };
+        const bw = Math.min(t.w, textWidthIn(s, size) * 1.05 + 0.3) + 2 * B, bh = size / 72 * 1.25 + 2 * B;
+        if (p) boxes.push({ type: 'softbox', x: t.x + (t.w - bw) / 2, y: t.y + (t.h - bh) / 2, w: bw, h: bh, blur: B, opacity: 0.85 });
+        texts.push(t);
       });
+      els.push.apply(els, boxes.concat(texts));
     }
     return { kind: 'end', title: 'จบการนำเสนอ', els: els };
   };
