@@ -477,6 +477,43 @@ table.pend tr.skip td:last-child{opacity:1}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
 .kv div:nth-child(odd){color:var(--ink-soft)}
 .kv div:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+/* แผงสรุปด้านขวาของการ์ดรายรหัสงาน: หน่วยนับ → ปริมาณ/ค่าใช้จ่าย → เทียบ Unit Cost กับแขวง → ปุ่มแนบภาพ */
+.wside{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.wunit{background:#f6f8fb;border:1px solid #e3e9f0;border-radius:12px;padding:8px 12px}
+.wunit>.row label.f{display:inline;margin:0 10px 0 0}
+.wunit>.row .unit-box{display:flex;align-items:center;justify-content:space-between;flex:1}
+.wunit>.unit-grid{margin:0}
+.wsum{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-variant-numeric:tabular-nums}
+.whero{background:linear-gradient(135deg,var(--navy-900),var(--navy-700));color:#fff;border-radius:14px;border-bottom:3px solid var(--gold);padding:10px 16px}
+.wh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.wh+.wh{border-top:1px solid rgba(255,255,255,.16);margin-top:6px;padding-top:6px}
+.wh>span{font-size:13.5px;color:#c3d6ea;white-space:nowrap}
+.wh>div{text-align:right;min-width:0}
+.wh b{font-family:'Kanit',sans-serif;font-weight:600;font-size:24px;line-height:1.4;overflow-wrap:anywhere}
+.wh i{font-style:normal;font-size:13px;color:#c3d6ea}
+.wh-cost b{color:var(--gold)}
+.uc-whole{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--ink-soft);padding:0 2px}
+.uc-whole b{color:var(--navy-900);font-size:15px}
+.uc{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border:1px solid #dde5ee;border-radius:14px;padding:11px 14px;background:#fff}
+.uc-head{display:flex;align-items:center;gap:6px}
+.uc-head b{font-family:'Kanit',sans-serif;font-weight:600}
+.uc-head .ru-code{color:var(--navy-900);background:var(--gold);margin:0}
+.uc-head>span:last-child{margin-left:auto;font-size:12.5px;color:var(--ink-mute)}
+.uc-bar>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13.5px;color:var(--ink-soft)}
+.uc-bar b{font-family:'Kanit',sans-serif;font-weight:600;font-size:20px;line-height:1.4;color:var(--navy-900)}
+.uc-track{height:10px;border-radius:9px;background:#eef2f7;overflow:hidden}
+.uc-track em{display:block;height:100%;border-radius:9px;background:var(--navy-900)}
+.uc-dist .uc-track em{background:var(--gold)}
+.uc-diff{display:flex;align-items:center;justify-content:center;column-gap:10px;flex-wrap:wrap;padding:7px 10px;border-radius:10px;font-weight:700}
+.uc-diff.up{background:var(--red-bg);color:#a8301f}
+.uc-diff.down{background:var(--green-bg);color:#14683f}
+.uc-diff.same{background:var(--navy-100);color:var(--navy-800)}
+.uc-diff.none{background:#f3f5f8;color:var(--ink-mute);font-weight:600}
+.wchips{display:flex;justify-content:space-around;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--ink-soft)}
+.wchips b{font-family:'Kanit',sans-serif;font-weight:600;font-size:15px;color:var(--navy-900)}
+.wside .btn-pmgr{justify-content:center;padding:10px 14px;background:var(--navy-900);border:0;border-bottom:3px solid var(--gold);border-radius:11px;color:#fff;font-family:'Kanit',sans-serif}
+.wside .btn-pmgr .ico{color:#fff}
+.wside .btn-pmgr:hover{background:var(--navy-800)}
 
 /* ปัญหา */
 /* การ์ดเรื่องปัญหา = แบบเดียวกับการ์ดรายรหัสงาน (.work: สไลด์ซ้าย ช่องกรอกขวา) */

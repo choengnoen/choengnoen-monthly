@@ -1136,21 +1136,26 @@
     else {
       const up = row.diff > 0, sign = up ? '+' : '−';
       diff = '<div class="uc-diff ' + (up ? 'up' : 'down') + '"><span>' + (up ? '▲ สูงกว่าแขวง' : '▼ ต่ำกว่าแขวง') + '</span>' +
-        '<b>' + sign + RE.fmt(Math.abs(row.diff)) + '</b><i>' + sign + (Math.abs(row.diff) / row.price * 100).toFixed(1) + '%</i></div>';
+        '<b>' + sign + RE.fmt(Math.abs(row.diff)) + '</b><b>(' + sign + (Math.abs(row.diff) / row.price * 100).toFixed(1) + '%)</b></div>';
     }
+    // แท่งยาวสุด = ค่าที่มากกว่าระหว่างหมวดกับแขวง · ไม่มีราคาแขวง = ไม่มีอะไรให้เทียบ จึงไม่วาดแท่ง
+    const max = Math.max(row.actual, row.price);
+    const bar = function (cls, label, v) {
+      return '<div class="uc-bar ' + cls + '"><div><span>' + label + '</span><b>' + (v ? RE.fmt(v) : '-') + '</b></div>' +
+        (row.price ? '<div class="uc-track"><em style="width:' + (v > 0 ? (v / max * 100).toFixed(1) : 0) + '%"></em></div>' : '') + '</div>';
+    };
     return '<div class="uc"><div class="uc-head">' + (a.merged ? '<span class="ru-code">' + esc(row.code) + '</span>' : '') +
       '<b>เทียบ Unit Cost</b><span>บาท/' + esc(row.unit) + '</span></div>' +
-      '<div class="uc-cols"><div class="uc-act"><span>Unit Cost</span><b>' + (row.actual ? RE.fmt(row.actual) : '-') + '</b></div>' +
-      '<div class="uc-dist"><span>Unit Cost (แขวง)</span><b>' + (row.price ? RE.fmt(row.price) : '-') + '</b></div></div>' + diff + '</div>';
+      bar('uc-act', 'หมวด', row.actual) + (row.price ? bar('uc-dist', 'แขวง', row.price) : '') + diff + '</div>';
   }
   function workSummaryHtml(a) {
     const qty = a.qtyParts.map(function (q) { return '<div><b>' + RE.fmtQty(q.qty) + '</b> <i>' + esc(q.unit) + '</i></div>'; }).join('');
     // สไลด์รวมหน่วยเดียว: บนสไลด์มี Unit Cost รวมทั้งกลุ่ม จึงแสดงไว้เหนือการ์ดเทียบรายรหัสด้วย
     const whole = a.merged && a.sameUnit && a.unitCost
       ? '<div class="uc-whole"><span>Unit Cost รวมทั้งสไลด์</span><span><b>' + RE.fmt(a.unitCost) + '</b> บาท/' + esc(a.qtyParts[0].unit) + '</span></div>' : '';
-    return '<div class="wsum"><div class="wsum-tiles">' +
-      '<div class="wt wt-qty"><span>ปริมาณรวม</span>' + qty + '</div>' +
-      '<div class="wt wt-cost"><span>ค่าใช้จ่ายรวม</span><div><b>' + RE.fmt(a.total) + '</b> <i>บาท</i></div></div></div>' +
+    return '<div class="wsum"><div class="whero">' +
+      '<div class="wh wh-qty"><span>ปริมาณรวม</span><div>' + qty + '</div></div>' +
+      '<div class="wh wh-cost"><span>ค่าใช้จ่ายรวม</span><div><div><b>' + RE.fmt(a.total) + '</b> <i>บาท</i></div></div></div></div>' +
       whole + unitCostRows(a).map(function (row) { return unitCostHtml(a, row); }).join('') +
       '<div class="wchips"><span><b>' + a.count + '</b> ไฟล์</span><span><b>' + a.days + '</b> วันทำงาน</span>' +
       '<span><b>' + a.lines.length + '</b> ' + (a.merged ? 'รายการสายทาง' : 'สายทาง') + '</span></div></div>';
