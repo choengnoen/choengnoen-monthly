@@ -957,14 +957,22 @@
     const pitch = lines.length > 3 ? 2.75 / (lines.length - 1) : 1.225;
     const scale = Math.min(1, pitch / 1.15);
     const boxes = [], texts = [];
+    // ctx.adj[i] = { dx, dy (นิ้ว เลื่อนจากตำแหน่งอัตโนมัติ), size (pt) } ของบรรทัดที่ i (0 = บรรทัดบน) — ผู้ใช้ปรับเองบนสไลด์ตัวอย่าง
+    const adj = ctx.adj || [];
     lines.forEach(function (t, i) {
       if (i > 0) t.y = (lines.length > 3 ? 7.45 : 7.575) + i * pitch - t.h / 2;
       if (lines.length > 3) {
         if (i === 0) t.y = 7.45 - t.h / 2;
         t.size = Math.round(t.size * scale);
       }
-      const B = 0.2 * scale;
-      const bw = Math.min(t.w, textWidthIn(t.text, t.size) * 1.05 + 0.3) + 2 * B, bh = t.size / 72 * 1.25 + 2 * B;
+      const a = adj[i] || {};
+      if (a.size > 0) t.size = Math.min(90, Math.max(12, Math.round(a.size)));
+      const tw = textWidthIn(t.text, t.size) * 1.05 + 0.3;
+      const cx = Math.min(19, Math.max(1, t.x + t.w / 2 + (+a.dx || 0))), cy = Math.min(10.85, Math.max(0.4, t.y + t.h / 2 + (+a.dy || 0)));
+      t.w = Math.min(19.5, Math.max(t.w, tw + 0.6)); t.h = Math.max(t.h, t.size / 72 * 1.35);
+      t.x = cx - t.w / 2; t.y = cy - t.h / 2; t.cvLine = i;
+      const B = 0.2 * Math.min(1, t.size / 38);
+      const bw = Math.min(t.w, tw) + 2 * B, bh = t.size / 72 * 1.25 + 2 * B;
       boxes.push({ type: 'softbox', x: t.x + (t.w - bw) / 2, y: t.y + (t.h - bh) / 2, w: bw, h: bh, blur: B, opacity: 0.85 });
       texts.push(Object.assign(t, { bold: true, color: NAVY, align: 'center', valign: 'middle' }));
     });
@@ -1421,7 +1429,7 @@
     if (head) els.push({ type: 'text', x: 2.4, y: headY, w: 17.3, h: headH, text: head, size: headSize, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.35 });
     pts = (pts && pts.length ? pts : [{}]).slice(0, 3).map(function (p) {
       const t = RE.problemRich(p);
-      return { caption: t.text, mask: t.mask, imgBox: p.imgBox };
+      return { caption: t.text, mask: t.mask, imgBox: p.imgBox, textBox: p.textBox };
     });
     const n = pts.length, X0 = 2.65, W = 16.8, gap = 0.35;
     const cw = (W - gap * (n - 1)) / n;
@@ -1429,15 +1437,15 @@
     // ข้อความใต้หัวเรื่องใช้ตัวใหญ่ก่อน: ขยายกล่องลงมาและย่อพื้นที่รูป ถ้ากล่องสูงเกิน CAP_SOFT จึงค่อยลดขนาดตัวอักษร
     // (ยาวมากจริง ๆ ลดได้ถึง MIN_SIZE และกล่องสูงได้ถึง CAP_MAX กันข้อความล้นทับหัวเรื่อง/รูป)
     const CAP_Y = headY + headH + 0.15, CAP_H = 0.5, CAP_SOFT = 3.4, CAP_MAX = 4.5, PHOTO_BOTTOM = 10.2, LH = 1.2 * 1.2;
-    const capLines = function (text, size) {
+    const capLines = function (text, size, width) {
       return String(text || '').split('\n').reduce(function (s, line) {
-        return s + Math.max(1, Math.ceil(textWidthIn(line, size) * 1.08 / (cw - 0.1)));
+        return s + Math.max(1, Math.ceil(textWidthIn(line, size) * 1.08 / ((width || cw) - 0.1)));
       }, 0);
     };
     let capSize = n === 1 ? 22 : 18;
     const SOFT_SIZE = 16, MIN_SIZE = 12;
     const ptH = function (p, size) { return capLines(p.caption, size) * size / 72 * LH + 0.1; };
-    const needH = function (size) { return pts.reduce(function (m, p) { return Math.max(m, ptH(p, size)); }, 0); };
+    const needH = function (size) { return pts.reduce(function (m, p) { return p.textBox ? m : Math.max(m, ptH(p, size)); }, 0); };   // ข้อความที่ผู้ใช้ย้ายเองไม่นับในการเว้นที่
     while (capSize > SOFT_SIZE && needH(capSize) > CAP_SOFT) capSize--;
     while (capSize > MIN_SIZE && needH(capSize) > CAP_MAX) capSize--;
     // รูปอยู่ตำแหน่งและขนาดคงที่ (เริ่มคิดที่ 1.75 สูงข้อความอย่างน้อย 1.5) ; ข้อความอยู่กึ่งกลางช่องว่างระหว่างหัวเรื่องกับรูป
@@ -1445,31 +1453,40 @@
     const photoY = Math.max(1.75, CAP_Y) + Math.max(1.5, textH) + 0.15;
     // ผู้ใช้ลากกรอบรูปรายจุดเอง (imgBox) ; ไม่เคยลาก = ตำแหน่งและขนาดเดิม
     // ลากรูปขึ้นไปในพื้นที่ข้อความ = ลดขนาดตัวอักษรให้ยังพอดี (ไม่ต่ำกว่า MIN_SIZE) และรูปไม่ทับข้อความ
-    const minTop = function (p) { return CAP_Y + ptH(p, MIN_SIZE) + 0.15; };
+    const minTop = function (p) { return p.textBox ? CAP_Y : CAP_Y + ptH(p, MIN_SIZE) + 0.15; };
     const areas = pts.map(function (p, i) {
       return p.imgBox ? RE.fitImgBox(p.imgBox, minTop(p)) : { x: X0 + i * (cw + gap), y: photoY, w: cw, h: PHOTO_BOTTOM - photoY };
     });
     pts.forEach(function (p, i) {
-      if (p.imgBox) while (capSize > MIN_SIZE && CAP_Y + ptH(p, capSize) + 0.15 > areas[i].y + 0.001) capSize--;
+      if (p.imgBox && !p.textBox) while (capSize > MIN_SIZE && CAP_Y + ptH(p, capSize) + 0.15 > areas[i].y + 0.001) capSize--;
     });
-    const boxes = [];
+    const boxes = [], tboxes = [];
+    const TB = { x0: RE.PROB_IMG.x0, x1: RE.PROB_IMG.x1, top: 0.15, bottom: RE.PROB_IMG.bottom, minW: 3 };
     pts.forEach(function (pt, i) {
       const x = X0 + i * (cw + gap);
       const capH = Math.min(photoY, areas[i].y) - 0.15 - CAP_Y;
       const cap = { type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: false, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 };
+      // ผู้ใช้ลากกล่องข้อความเอง (textBox = {x, y, w}) ; ไม่เคยลาก = อยู่กึ่งกลางช่องเหนือรูปเหมือนเดิม
+      const tw = pt.textBox ? Math.min(TB.x1 - TB.x0, Math.max(TB.minW, Number(pt.textBox.w) || cw)) : cw;
       const blocks = RE.textBlocks(cap.text, pt.mask);
-      if (!blocks.some(function (b) { return b.bullet; })) els.push(richEl(cap, cap.text, pt.mask));
+      blocks.forEach(function (b) { b.text = b.lines.join('\n'); b.mask = b.masks.join('0'); b.h = capLines(b.text, capSize, tw) * capSize / 72 * LH; });
+      const th = blocks.reduce(function (s, b) { return s + b.h; }, 0);
+      let tx = x, ty = CAP_Y + Math.max(0, (capH - th) / 2);
+      if (pt.textBox) {
+        const cl = function (v, lo, hi) { v = Number(v); return Math.min(Math.max(lo, hi), Math.max(lo, isFinite(v) ? v : lo)); };
+        tx = cl(pt.textBox.x, TB.x0, TB.x1 - tw); ty = cl(pt.textBox.y, TB.top, TB.bottom - th);
+      }
+      tboxes.push({ x: tx, y: ty, w: tw, h: th, has: !!pt.caption.trim() });
+      if (!pt.textBox && !blocks.some(function (b) { return b.bullet; })) els.push(richEl(cap, cap.text, pt.mask));
       else {
         // มีบรรทัดรายการ: ชิดซ้ายให้ขีดตรงกัน โดยวางทั้งชุดไว้กลางช่อง ; บรรทัดธรรมดายังอยู่กึ่งกลาง
-        blocks.forEach(function (b) { b.text = b.lines.join('\n'); b.mask = b.masks.join('0'); b.h = capLines(b.text, capSize) * capSize / 72 * LH; });
-        let y = CAP_Y + Math.max(0, (capH - blocks.reduce(function (s, b) { return s + b.h; }, 0)) / 2);
+        let y = ty;
         blocks.forEach(function (b) {
-          const bw = b.bullet ? Math.min(cw, b.lines.reduce(function (m, l) { return Math.max(m, textWidthIn(l, capSize)); }, 0) * 1.1 + 0.25) : cw;
-          els.push(richEl(Object.assign({}, cap, { x: x + (cw - bw) / 2, y: y, w: bw, h: b.h, align: b.bullet ? 'left' : 'center' }), b.text, b.mask));
+          const bw = b.bullet ? Math.min(tw, b.lines.reduce(function (m, l) { return Math.max(m, textWidthIn(l, capSize)); }, 0) * 1.1 + 0.25) : tw;
+          els.push(richEl(Object.assign({}, cap, { x: tx + (tw - bw) / 2, y: y, w: bw, h: b.h, align: b.bullet ? 'left' : 'center' }), b.text, b.mask));
           y += b.h;
         });
-      }
-      const area = areas[i];
+      }      const area = areas[i];
       const ph = (photosByPoint[i] || []);
       boxes.push({ x: area.x, y: area.y, w: area.w, h: area.h, minTop: minTop(pt), photos: ph.length });
       const lay = RE.layout(ph, area, 0.1, choices ? choices[i] : null);
@@ -1480,7 +1497,7 @@
         els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, x: c.x, y: c.y, w: c.w, h: c.h });
       });
     });
-    return { kind: 'problem', title: head || 'ปัญหา อุปสรรค', els: els, layouts: layouts, boxes: boxes };   // title = ชื่อในรายการสไลด์ (ไม่ได้วาดลงสไลด์)
+    return { kind: 'problem', title: head || 'ปัญหา อุปสรรค', els: els, layouts: layouts, boxes: boxes, tboxes: tboxes };   // title = ชื่อในรายการสไลด์ (ไม่ได้วาดลงสไลด์)
   };
   // ขอบเขตที่ลากรูปหน้าปัญหาได้ = พื้นที่สีขาวของกรอบสไลด์ (หน่วยนิ้ว)
   RE.PROB_IMG = { x0: 2.45, x1: 19.75, bottom: 10.85, minW: 2, minH: 1.2 };
