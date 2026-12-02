@@ -1404,8 +1404,18 @@
         const capText = typeof pt.text === 'string' ? pt.text.replace(/\r/g, '') : RE.problemCaption(pt);
         h += '<div class="pt" data-ptid="' + pt.id + '"><div class="pf-pt">' +
           '<span class="pt-no" title="จุดที่ ' + (k + 1) + '">' + (k + 1) + '</span>' +
-          '<div class="pf-text"><div class="rich-head"><span class="f">ข้อความใต้หัวเรื่อง</span><button type="button" class="btn btn-sm rich-b" data-boldbtn title="ตัวหนา (Ctrl+B)" aria-label="ตัวหนา" aria-pressed="false">B</button></div>' +
-          '<div class="rich" contenteditable="true" data-tf="text" role="textbox" aria-multiline="true" aria-label="ข้อความใต้หัวเรื่อง" spellcheck="false" data-ph="กม.44+000 ถึง กม.46+000 ทั้งสองด้าน&#10;ไหล่ทาง ถูกน้ำกัดเซาะ&#10;ลึก 30 ม.">' + richHtml(capText, RE.boldMask(pt, capText)) + '</div></div>' +
+          '<div class="pf-text"><div class="rich-head"><span class="f">ข้อความใต้หัวเรื่อง</span></div>' +
+          '<div class="rich-tools" role="toolbar" aria-label="จัดรูปแบบข้อความ">' +
+          '<button type="button" class="btn btn-sm rich-b" data-boldbtn title="ตัวหนา (Ctrl+B)" aria-label="ตัวหนา" aria-pressed="false">B</button>' +
+          '<span class="rich-sep"></span>' +
+          '<button type="button" class="btn btn-sm rich-i" data-indent="-1" title="ลดย่อหน้า (Shift+Tab)" aria-label="ลดย่อหน้า">' + RICH_ICON.out + '</button>' +
+          '<button type="button" class="btn btn-sm rich-i" data-indent="1" title="เพิ่มย่อหน้า (Tab ที่ต้นบรรทัด)" aria-label="เพิ่มย่อหน้า">' + RICH_ICON.ind + '</button>' +
+          '<label class="rich-num" title="ระยะย่อหน้าจากขอบซ้ายของกล่องข้อความ">ย่อหน้า <input type="number" min="0" max="30" step="0.5" value="0" data-indnum aria-label="ระยะย่อหน้า (ซม.)"> ซม.</label>' +
+          '<span class="rich-sep"></span>' +
+          '<button type="button" class="btn btn-sm rich-i" data-palign="left" title="ชิดซ้าย" aria-label="ชิดซ้าย" aria-pressed="false">' + RICH_ICON.l + '</button>' +
+          '<button type="button" class="btn btn-sm rich-i" data-palign="center" title="กึ่งกลาง" aria-label="กึ่งกลาง" aria-pressed="false">' + RICH_ICON.c + '</button>' +
+          '<button type="button" class="btn btn-sm rich-i" data-palign="right" title="ชิดขวา" aria-label="ชิดขวา" aria-pressed="false">' + RICH_ICON.r + '</button></div>' +
+          '<div class="rich' + (capText ? '' : ' is-empty') + '" contenteditable="true" data-tf="text" role="textbox" aria-multiline="true" aria-label="ข้อความใต้หัวเรื่อง" spellcheck="false" data-ph="กม.44+000 ถึง กม.46+000 ทั้งสองด้าน&#10;ไหล่ทาง ถูกน้ำกัดเซาะ&#10;ลึก 30 ม.">' + richHtml(capText, RE.boldMask(pt, capText), pt.paras) + '</div></div>' +
           '<button class="btn btn-icon btn-danger pt-del" data-delpt="' + pt.id + '" title="ลบจุดนี้" aria-label="ลบจุดนี้">✕</button></div>' +
           '<div class="pf-pt2">' +
           '<button class="btn btn-pmgr" data-pmgr-pt="' + slot + '" data-ptno="' + (k + 1) + '" title="เพิ่ม/ลบ/เรียงลำดับรูป เลือกจุดกึ่งกลาง และแบบจัดวาง (แนะนำ 2 รูป: ภาพรวม + ภาพระยะใกล้)">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน' + (n ? ' (' + n + ' รูป)' : '') + '</button></div>' +
@@ -1512,56 +1522,133 @@
   function probHeading(pr, i) { const t = RE.problemTitle(pr); return 'เรื่องที่ ' + (i + 1) + (t ? ': ' + t : ''); }
   /* ---------------- กล่องข้อความใต้หัวเรื่อง (เน้นตัวหนาบางคำได้แบบ Word) ----------------
      เลือกคำแล้วกดปุ่ม B หรือ Ctrl+B ; เก็บเป็น text (ข้อความล้วน) + boldRanges (ช่วงตัวหนา) ; กล่องสูงตามข้อความเอง */
-  function richHtml(text, mask) {
-    let h = '', i = 0;
-    while (i < text.length) {
-      let j = i + 1;
-      while (j < text.length && mask[j] === mask[i]) j++;
-      const part = esc(text.slice(i, j));
-      h += mask[i] === '1' ? '<b>' + part + '</b>' : part;
-      i = j;
-    }
-    return h + (/\n$/.test(text) ? '<br>' : '');   // บรรทัดว่างท้ายสุดต้องมี <br> จึงจะเห็น
+  // ย่อหน้า 1 อัน = 1 บรรทัดข้อความ (ตัดที่ Enter) เก็บเป็น <div data-ind="นิ้ว" data-al="left|center|right"> ; ตัวเลขที่เก็บเป็นนิ้วบนสไลด์ แสดง/กรอกเป็นซม.
+  const RICH_ICON = {
+    ind: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M12 10h8M12 14h8M4 18h16M4 9l3 3-3 3"/></svg>',
+    out: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M12 10h8M12 14h8M4 18h16M7 9l-3 3 3 3"/></svg>',
+    l: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg>',
+    c: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg>',
+    r: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg>'
+  };
+  const IND_MAX = 12;   // นิ้ว (~30 ซม.)
+  function richHtml(text, mask, paras) {
+    let pos = 0;
+    return String(text).split('\n').map(function (line, k) {
+      const from = pos, q = (paras && paras[k]) || {};
+      pos += line.length + 1;
+      let h = '', i = 0;
+      while (i < line.length) {
+        let j = i + 1;
+        while (j < line.length && mask[from + j] === mask[from + i]) j++;
+        const part = esc(line.slice(i, j));
+        h += mask[from + i] === '1' ? '<b>' + part + '</b>' : part;
+        i = j;
+      }
+      const ind = Math.max(0, Math.min(IND_MAX, Number(q.i) || 0)), al = /^(left|center|right)$/.test(q.a) ? q.a : '';
+      return '<div' + (ind ? ' data-ind="' + ind + '" style="--ind:' + ind + '"' : '') + (al ? ' data-al="' + al + '"' : '') + '>' + (h || '<br>') + '</div>';
+    }).join('');
   }
   function readRich(root) {
-    let text = '', mask = '';
-    const add = function (s, bold) { text += s; mask += (bold ? '1' : '0').repeat(s.length); };
-    const newline = function () { if (text && text.slice(-1) !== '\n') add('\n', false); };
-    const walk = function (node) {
-      Array.prototype.forEach.call(node.childNodes, function (n) {
-        if (n.nodeType === 3) add(n.nodeValue.replace(/\r/g, ''), parseInt(getComputedStyle(n.parentNode).fontWeight, 10) >= 600);
-        else if (n.nodeName === 'BR') add('\n', false);
-        else if (n.nodeType === 1) {
-          const block = /^(DIV|P|LI)$/.test(n.nodeName);
-          if (block) newline();
-          walk(n);
-          if (block && n.nextSibling && n.nextSibling.nodeType === 3) newline();
-        }
-      });
+    const paras = [];   // { text, mask, ind, al }
+    const isBlock = function (n) { return n.nodeType === 1 && /^(DIV|P|LI)$/.test(n.nodeName); };
+    const addNode = function (n, acc) {
+      if (n.nodeType === 3) {
+        const s = n.nodeValue.replace(/\r/g, '');
+        acc.text += s; acc.mask += (parseInt(getComputedStyle(n.parentNode).fontWeight, 10) >= 600 ? '1' : '0').repeat(s.length);
+        if (s) acc.lastBr = false;
+      } else if (n.nodeName === 'BR') { acc.text += '\n'; acc.mask += '0'; acc.lastBr = true; }
+      else if (n.nodeType === 1) {
+        const block = isBlock(n);
+        if (block && acc.text && acc.text.slice(-1) !== '\n') { acc.text += '\n'; acc.mask += '0'; }
+        Array.prototype.forEach.call(n.childNodes, function (c) { addNode(c, acc); });
+      }
     };
-    walk(root);
-    let last = root;
-    while (last.lastChild) last = last.lastChild;
-    if (last.nodeName === 'BR' && text.slice(-1) === '\n') { text = text.slice(0, -1); mask = mask.slice(0, -1); }
+    const push = function (acc, node) {
+      let text = acc.text, mask = acc.mask;
+      if (acc.lastBr && text.slice(-1) === '\n') { text = text.slice(0, -1); mask = mask.slice(0, -1); }   // <br> ท้ายบรรทัดเป็นแค่ตัวรักษาที่ว่าง
+      const ind = node ? Math.max(0, Math.min(IND_MAX, parseFloat(node.getAttribute('data-ind')) || 0)) : 0;
+      const al = node && /^(left|center|right)$/.test(node.getAttribute('data-al')) ? node.getAttribute('data-al') : '';
+      let at = 0;
+      text.split('\n').forEach(function (t) { paras.push({ text: t, mask: mask.substr(at, t.length), ind: ind, al: al }); at += t.length + 1; });
+    };
+    let loose = null;
+    const flush = function () { if (loose) { push(loose, null); loose = null; } };
+    Array.prototype.forEach.call(root.childNodes, function (n) {
+      if (isBlock(n)) { flush(); const acc = { text: '', mask: '', lastBr: false }; addNode(n, acc); push(acc, n); }
+      else { loose = loose || { text: '', mask: '', lastBr: false }; addNode(n, loose); }
+    });
+    flush();
+    const text = paras.map(function (p) { return p.text; }).join('\n'), mask = paras.map(function (p) { return p.mask; }).join('0');
     const ranges = [];
     mask.replace(/1+/g, function (m, at) { ranges.push({ s: at, e: at + m.length }); return m; });   // Firestore ไม่รับอาร์เรย์ซ้อน จึงเก็บเป็น {s, e}
-    return { text: text, ranges: ranges };
+    const ps = paras.map(function (p) { if (!p.ind && !p.al) return null; const o = {}; if (p.ind) o.i = Math.round(p.ind * 1000) / 1000; if (p.al) o.a = p.al; return o; });
+    return { text: text, ranges: ranges, paras: ps.some(Boolean) ? ps : [] };
   }
+  // ย่อหน้าที่ถูกเลือกอยู่ (หรือที่เคอร์เซอร์อยู่) ในกล่องข้อความ
+  function richRange(ed) {
+    const sel = getSelection();
+    if (sel.rangeCount && ed.contains(sel.anchorNode)) return sel.getRangeAt(0);
+    return ed.__range || null;
+  }
+  function richParas(ed) {
+    const r = richRange(ed);
+    if (!r) return [];
+    return Array.prototype.filter.call(ed.children, function (d) { return d.nodeName === 'DIV' && r.intersectsNode(d); });
+  }
+  function setParas(ed, fn) {
+    if (!Array.prototype.every.call(ed.childNodes, function (n) { return n.nodeName === 'DIV'; })) document.execCommand('formatBlock', false, 'div');   // ข้อความที่ยังไม่อยู่ในย่อหน้า
+    const ps = richParas(ed);
+    if (!ps.length) return;
+    ps.forEach(fn);
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    syncBoldBtn();
+  }
+  function setIndent(d, inch) {
+    inch = Math.max(0, Math.min(IND_MAX, Math.round(inch * 1000) / 1000));
+    if (inch > 0) { d.setAttribute('data-ind', inch); d.style.setProperty('--ind', inch); }
+    else { d.removeAttribute('data-ind'); d.style.removeProperty('--ind'); if (!d.getAttribute('style')) d.removeAttribute('style'); }
+  }
+  const CM = 1 / 2.54;
   function syncBoldBtn() {
     const ae = document.activeElement;
-    $$('[data-boldbtn]').forEach(function (b) {
-      const on = !!(ae && ae.classList && ae.classList.contains('rich') && b.closest('.pf-text').contains(ae) && document.queryCommandState('bold'));
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    $$('.pf-text').forEach(function (box) {
+      const ed = $('.rich', box);
+      if (!ed) return;
+      const active = !!(ae && ed.contains(ae)) || ed === ae;
+      const b = $('[data-boldbtn]', box), on = active && document.queryCommandState('bold');
+      b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const ps = richParas(ed), p0 = ps[0];
+      const num = $('[data-indnum]', box);
+      if (num && document.activeElement !== num) num.value = p0 ? Math.round((parseFloat(p0.getAttribute('data-ind')) || 0) / CM * 10) / 10 : 0;
+      $$('[data-palign]', box).forEach(function (a) {
+        const sel = !!p0 && p0.getAttribute('data-al') === a.getAttribute('data-palign');
+        a.classList.toggle('on', sel); a.setAttribute('aria-pressed', sel ? 'true' : 'false');
+      });
     });
   }
-  document.addEventListener('selectionchange', syncBoldBtn);
+  document.addEventListener('selectionchange', function () {
+    const sel = getSelection();
+    $$('.rich').forEach(function (ed) { if (sel.rangeCount && ed.contains(sel.anchorNode)) ed.__range = sel.getRangeAt(0).cloneRange(); });
+    syncBoldBtn();
+  });
   function bindRich(root) {
+    try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) { /* ข้าม */ }
     $$('.rich', root).forEach(function (ed) {
       ed.onkeydown = function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); document.execCommand('insertLineBreak'); }
-        else if ((e.ctrlKey || e.metaKey) && /^[iu]$/i.test(e.key)) e.preventDefault();   // สไลด์รองรับเฉพาะตัวหนา
+        if ((e.ctrlKey || e.metaKey) && /^[iu]$/i.test(e.key)) { e.preventDefault(); return; }   // สไลด์รองรับเฉพาะตัวหนา
+        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          // Tab ที่ต้นบรรทัด/เมื่อเลือกหลายบรรทัด = ย่อหน้า (กลางบรรทัดยังเลื่อนไปช่องถัดไปได้ตามปกติ)
+          const r = richRange(ed), ps = richParas(ed);
+          let atStart = false;
+          if (r && r.collapsed && ps[0]) { const t = document.createRange(); t.selectNodeContents(ps[0]); t.setEnd(r.startContainer, r.startOffset); atStart = t.toString() === ''; }
+          if (ps.length && ((r && !r.collapsed) || atStart)) {
+            e.preventDefault();
+            const step = (e.shiftKey ? -1 : 1) * 1 * CM;
+            setParas(ed, function (d) { setIndent(d, (parseFloat(d.getAttribute('data-ind')) || 0) + step); });
+          }
+        }
       };
+      ed.oninput = function () { ed.classList.toggle('is-empty', !ed.textContent); };
       // วาง/ลากข้อความจากที่อื่น = เอาเฉพาะตัวหนังสือ ไม่เอารูปแบบติดมา
       ed.onpaste = function (e) {
         e.preventDefault();
@@ -1570,8 +1657,10 @@
       };
       ed.ondrop = function (e) { e.preventDefault(); };
     });
-    $$('[data-boldbtn]', root).forEach(function (b) {
+    $$('.rich-tools button', root).forEach(function (b) {
       b.onmousedown = b.onpointerdown = function (e) { e.preventDefault(); };   // กดปุ่มแล้วคำที่เลือกไว้ไม่หลุด
+    });
+    $$('[data-boldbtn]', root).forEach(function (b) {
       b.onclick = function () {
         const ed = $('.rich', b.closest('.pf-text'));
         if (document.activeElement !== ed) ed.focus();
@@ -1580,8 +1669,25 @@
         syncBoldBtn();
       };
     });
-  }
-  function onProbField(ev) {
+    $$('[data-indent]', root).forEach(function (b) {
+      b.onclick = function () {
+        const ed = $('.rich', b.closest('.pf-text')), step = Number(b.getAttribute('data-indent')) * CM;
+        setParas(ed, function (d) { setIndent(d, (parseFloat(d.getAttribute('data-ind')) || 0) + step); });
+      };
+    });
+    $$('[data-palign]', root).forEach(function (b) {
+      b.onclick = function () {
+        const ed = $('.rich', b.closest('.pf-text')), al = b.getAttribute('data-palign');
+        setParas(ed, function (d) { if (d.getAttribute('data-al') === al) d.removeAttribute('data-al'); else d.setAttribute('data-al', al); });   // กดซ้ำ = กลับเป็นแบบอัตโนมัติ
+      };
+    });
+    $$('[data-indnum]', root).forEach(function (inp) {
+      inp.onchange = function () {
+        const ed = $('.rich', inp.closest('.pf-text')), cm = Math.max(0, Math.min(IND_MAX / CM, parseFloat(inp.value) || 0));
+        setParas(ed, function (d) { setIndent(d, cm * CM); });
+      };
+    });
+  }  function onProbField(ev) {
     const el = ev.target;
     const box = el.closest('[data-pid]');
     if (!box || !(el.hasAttribute('data-pf') || el.hasAttribute('data-tf'))) return;
@@ -1592,7 +1698,8 @@
     else {
       const pt = pr.points.find(function (x) { return x.id === el.closest('[data-ptid]').getAttribute('data-ptid'); });
       const t = readRich(el);
-      pt.text = t.text; pt.boldRanges = t.ranges;
+      el.classList.toggle('is-empty', !t.text);
+      pt.text = t.text; pt.boldRanges = t.ranges; pt.paras = t.paras;
       delete pt.weight;
     }
     setProbDraft(list);

@@ -1380,7 +1380,12 @@
     const text = RE.problemCaption(pt);
     const raw = typeof pt.text === 'string' ? pt.text.replace(/\r/g, '') : text;
     const lead = raw.length - raw.replace(/^\n+/, '').length;
-    return { text: text, mask: RE.boldMask(pt, raw).substr(lead, text.length) };
+    // pt.paras[บรรทัด] = { i: ระยะย่อหน้า (นิ้วบนสไลด์), a: 'left'|'center'|'right' } ; ไม่กำหนด = จัดเองตามแบบเดิม
+    const paras = (Array.isArray(pt.paras) ? pt.paras : []).slice(lead).map(function (p) {
+      p = p || {};
+      return { ind: Math.max(0, Math.min(12, Number(p.i) || 0)), al: /^(left|center|right)$/.test(p.a) ? p.a : '' };
+    });
+    return { text: text, mask: RE.boldMask(pt, raw).substr(lead, text.length), paras: paras };
   };
   // ใส่ข้อความ + ตัวหนาลงชิ้นข้อความของสไลด์: หนาเหมือนกันทั้งชิ้น = ข้อความธรรมดา ; ปนกัน = แยกเป็นช่วง (runs)
   function richEl(base, text, mask) {
@@ -1404,8 +1409,8 @@
   // บรรทัดรายการ: ขึ้นต้นด้วย - – — • * หรือเลขข้อ "1." "1)"
   const BULLET_RE = /^\s*(?:[-–—•*●▪]|\d{1,2}[.)](?=\s))/;
   // แบ่งข้อความเป็นช่วง ๆ ตามบรรทัดธรรมดา / บรรทัดรายการที่อยู่ติดกัน (บรรทัดว่างนับรวมกับช่วงก่อนหน้า)
-  RE.textBlocks = function (text, mask) {
-    let pos = 0;
+  RE.textBlocks = function (text, mask, paras) {
+    let pos = 0, li = 0;
     return String(text || '').split('\n').reduce(function (out, line) {
       const last = out[out.length - 1];
       const bullet = line.trim() ? BULLET_RE.test(line) : !!(last && last.bullet);
@@ -1413,7 +1418,8 @@
       pos += line.length + 1;
       if (bullet) { from += line.length - line.replace(/^\s+/, '').length; line = line.trim(); }   // ช่องว่างหน้าขีดไม่เท่ากันก็ยังตรงกัน
       const m = String(mask || '').substr(from, line.length);
-      if (last && last.bullet === bullet) { last.lines.push(line); last.masks.push(m); } else out.push({ bullet: bullet, lines: [line], masks: [m] });
+      const pr = (paras && paras[li++]) || { ind: 0, al: '' };
+      if (last && last.bullet === bullet) { last.lines.push(line); last.masks.push(m); last.paras.push(pr); } else out.push({ bullet: bullet, lines: [line], masks: [m], paras: [pr] });
       return out;
     }, []);
   };
@@ -1429,7 +1435,7 @@
     if (head) els.push({ type: 'text', x: 2.4, y: headY, w: 17.3, h: headH, text: head, size: headSize, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.35 });
     pts = (pts && pts.length ? pts : [{}]).slice(0, 3).map(function (p) {
       const t = RE.problemRich(p);
-      return { caption: t.text, mask: t.mask, imgBox: p.imgBox, textBox: p.textBox };
+      return { caption: t.text, mask: t.mask, paras: t.paras, imgBox: p.imgBox, textBox: p.textBox };
     });
     const n = pts.length, X0 = 2.65, W = 16.8, gap = 0.35;
     const cw = (W - gap * (n - 1)) / n;
@@ -1468,25 +1474,45 @@
       const cap = { type: 'text', x: x, y: CAP_Y, w: cw, h: capH, text: pt.caption || '', size: capSize, bold: false, color: INK, align: 'center', valign: 'middle', lineSpacing: 1.2 };
       // ผู้ใช้ลากกล่องข้อความเอง (textBox = {x, y, w}) ; ไม่เคยลาก = อยู่กึ่งกลางช่องเหนือรูปเหมือนเดิม
       const tw = pt.textBox ? Math.min(TB.x1 - TB.x0, Math.max(TB.minW, Number(pt.textBox.w) || cw)) : cw;
-      const blocks = RE.textBlocks(cap.text, pt.mask);
-      blocks.forEach(function (b) { b.text = b.lines.join('\n'); b.mask = b.masks.join('0'); b.h = capLines(b.text, capSize, tw) * capSize / 72 * LH; });
-      const th = blocks.reduce(function (s, b) { return s + b.h; }, 0);
+      const blocks = RE.textBlocks(cap.text, pt.mask, pt.paras);
+      // ผู้ใช้กำหนดระยะย่อหน้า/การจัดชิดเอง = วางทีละบรรทัดแบบ Word (ระยะนับจากขอบซ้ายของกล่องข้อความ)
+      const explicit = blocks.some(function (b) { return b.paras.some(function (q) { return q.ind > 0 || q.al; }); });
+      const items = [];
+      blocks.forEach(function (b) {
+        b.text = b.lines.join('\n'); b.mask = b.masks.join('0');
+        b.h = capLines(b.text, capSize, tw) * capSize / 72 * LH;
+        b.bw = b.bullet ? Math.min(tw, b.lines.reduce(function (m, l) { return Math.max(m, textWidthIn(l, capSize)); }, 0) * 1.1 + 0.25) : tw;
+        if (!explicit) return;
+        b.lines.forEach(function (line, k) {
+          const q = b.paras[k], ind = Math.min(q.ind, Math.max(0, tw - 2));
+          let lx = ind, lw = tw - ind, al = q.al || 'center';
+          if (!q.al && b.bullet) { lx = (tw - b.bw) / 2 + ind; lw = b.bw; al = 'left'; }
+          items.push({ text: line, mask: b.masks[k], x: lx, w: lw, align: al, h: capLines(line, capSize, lw) * capSize / 72 * LH });
+        });
+      });
+      const th = (explicit ? items : blocks).reduce(function (s, b) { return s + b.h; }, 0);
       let tx = x, ty = CAP_Y + Math.max(0, (capH - th) / 2);
       if (pt.textBox) {
         const cl = function (v, lo, hi) { v = Number(v); return Math.min(Math.max(lo, hi), Math.max(lo, isFinite(v) ? v : lo)); };
         tx = cl(pt.textBox.x, TB.x0, TB.x1 - tw); ty = cl(pt.textBox.y, TB.top, TB.bottom - th);
       }
       tboxes.push({ x: tx, y: ty, w: tw, h: th, has: !!pt.caption.trim() });
-      if (!pt.textBox && !blocks.some(function (b) { return b.bullet; })) els.push(richEl(cap, cap.text, pt.mask));
+      if (explicit) {
+        let y = ty;
+        items.forEach(function (it) {
+          if (it.text.trim()) els.push(richEl(Object.assign({}, cap, { x: tx + it.x, y: y, w: it.w, h: it.h, align: it.align }), it.text, it.mask));
+          y += it.h;
+        });
+      } else if (!pt.textBox && !blocks.some(function (b) { return b.bullet; })) els.push(richEl(cap, cap.text, pt.mask));
       else {
         // มีบรรทัดรายการ: ชิดซ้ายให้ขีดตรงกัน โดยวางทั้งชุดไว้กลางช่อง ; บรรทัดธรรมดายังอยู่กึ่งกลาง
         let y = ty;
         blocks.forEach(function (b) {
-          const bw = b.bullet ? Math.min(tw, b.lines.reduce(function (m, l) { return Math.max(m, textWidthIn(l, capSize)); }, 0) * 1.1 + 0.25) : tw;
-          els.push(richEl(Object.assign({}, cap, { x: tx + (tw - bw) / 2, y: y, w: bw, h: b.h, align: b.bullet ? 'left' : 'center' }), b.text, b.mask));
+          els.push(richEl(Object.assign({}, cap, { x: tx + (tw - b.bw) / 2, y: y, w: b.bw, h: b.h, align: b.bullet ? 'left' : 'center' }), b.text, b.mask));
           y += b.h;
         });
-      }      const area = areas[i];
+      }
+      const area = areas[i];
       const ph = (photosByPoint[i] || []);
       boxes.push({ x: area.x, y: area.y, w: area.w, h: area.h, minTop: minTop(pt), photos: ph.length });
       const lay = RE.layout(ph, area, 0.1, choices ? choices[i] : null);
