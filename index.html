@@ -582,6 +582,17 @@ details.prev .slide{cursor:zoom-in}
 .pt-no{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--navy-100);color:var(--navy-800);font-weight:700;font-size:13px}
 .pt-del{padding:0;width:26px;height:26px;justify-content:center;line-height:1}
 .img-reset{margin-top:8px}
+/* กรอบลากย้าย/ย่อ-ขยาย ตรากรม ป้ายหน้าปก และข้อความหน้าปิดท้าย */
+.slide .fx-box{cursor:move;z-index:4;user-select:none;-webkit-user-select:none}
+.slide .fx-box:hover{outline:2px dashed #2f7fd6}
+.slide .fx-box.on{outline:2px solid #2f7fd6;touch-action:none}
+.fx-box i{position:absolute;display:none;width:14px;height:14px;margin:-7px 0 0 -7px;background:#fff;border:2px solid #2f7fd6;border-radius:50%;touch-action:none}
+.fx-box.on i{display:block}
+.fx-box i[data-h="nw"]{left:0;top:0;cursor:nwse-resize}
+.fx-box i[data-h="ne"]{left:100%;top:0;cursor:nesw-resize}
+.fx-box i[data-h="se"]{left:100%;top:100%;cursor:nwse-resize}
+.fx-box i[data-h="sw"]{left:0;top:100%;cursor:nesw-resize}
+#endPrev .slide{user-select:none;-webkit-user-select:none}
 /* กรอบลากปรับรูปบนสไลด์ตัวอย่าง */
 .slide .img-box{cursor:pointer;z-index:4;user-select:none;-webkit-user-select:none}
 .slide .img-box:hover{outline:2px dashed var(--blue)}

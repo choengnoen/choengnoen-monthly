@@ -945,8 +945,33 @@
     // รูปปก: ขอบนุ่มตามต้นฉบับ (softEdge ~0.12 นิ้ว)
     if (ctx.cover) els.push(Object.assign({ type: 'photo', id: ctx.cover.id, pw: ctx.cover.w, ph: ctx.cover.h, fx: ctx.cover.fx, fy: ctx.cover.fy, z: ctx.cover.z, soft: 0.14 }, area));
     else els.push(Object.assign({ type: 'image', src: A('cover-default.jpg'), pw: 2400, ph: 1599, soft: 0.14 }, area));
-    els.push({ type: 'image', src: ctx.logo || A('cover-logo.png'), x: 9.833, y: 2.458, w: 2.167, h: 2.167 });
-    els.push({ type: 'image', src: A('cover-badge.png'), x: 8.375, y: 5.153, w: 5.5, h: 1.389 });
+    // ตรากรมและป้ายน้ำเงิน — ctx.img = { logo: {x, y, w}, badge: {x, y, w} } ที่ผู้ใช้ลากเอง (ไม่มี = ตำแหน่งเดิม) สูงตามสัดส่วน
+    const img = ctx.img || {};
+    const place = function (key) {
+      const d = RE.COVER_IMG[key], a = img[key], L = RE.FX_LIMIT, ratio = d.h / d.w;
+      if (!a) return { x: d.x, y: d.y, w: d.w, h: d.h };
+      const w = clampNum(a.w, d.minW, Math.min(L.x1 - L.x0, (L.bottom - L.top) / ratio)), h = w * ratio;
+      return { x: clampNum(a.x, L.x0, L.x1 - w), y: clampNum(a.y, L.top, L.bottom - h), w: w, h: h };
+    };
+    const lg = place('logo'), bd = place('badge');
+    els.push(Object.assign({ type: 'image', src: ctx.logo || A('cover-logo.png') }, lg));
+    // ข้อความในป้าย: ไม่ได้แก้ = ใช้ภาพป้ายเดิม ; แก้แล้ว = ภาพป้ายเปล่า + ตัวหนังสือ (บรรทัดแรกใหญ่ บรรทัดถัดไปเล็ก สูงสุด 3 บรรทัด)
+    const custom = String(ctx.badgeText || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3);
+    const isDefault = !custom.length || custom.join('\n') === RE.BADGE_TEXT;
+    els.push(Object.assign({ type: 'image', src: A(isDefault ? 'cover-badge.png' : 'cover-badge-blank.png') }, bd));
+    if (!isDefault) {
+      const k = bd.w / RE.COVER_IMG.badge.w;
+      const sizes = custom.map(function (s, i) { return i ? 20 : 28; });
+      const total = sizes.reduce(function (s, v) { return s + v * 1.45 / 72; }, 0);
+      const fitH = Math.min(1, 1.17 / total);   // ความสูงใช้ได้ในป้าย (นิ้ว ที่ขนาดเดิม)
+      let y = bd.y + bd.h / 2 - total * fitH * k / 2;
+      custom.forEach(function (s, i) {
+        const base = sizes[i] * fitH, fit = Math.min(1, 4.85 / (textWidthIn(s, base) * 1.04));
+        const size = Math.max(6, Math.round(base * fit * k * 10) / 10), h = sizes[i] * fitH * k * 1.45 / 72;
+        els.push({ type: 'text', x: bd.x, y: y, w: bd.w, h: h, text: s, size: size, color: 'FFFFFF', align: 'center', valign: 'middle', wrap: false });
+        y += h;
+      });
+    }
     // ข้อความบนปก มีแผ่นขาวขอบฟุ้งรองหลังตามต้นฉบับ (กว้างตามความยาวข้อความ)
     // บรรทัดล่างกด Enter เพิ่มบรรทัดได้ — เกิน 3 บรรทัดรวม จะบีบระยะและย่อตัวอักษรให้อยู่ในกรอบรูป
     let lower = String(ctx.meetingText || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
@@ -978,8 +1003,13 @@
     });
     // แผ่นขาวทั้งหมดอยู่ใต้ข้อความทั้งหมด แผ่นของบรรทัดถัดไปจะได้ไม่บังตัวอักษร
     els.push.apply(els, boxes.concat(texts));
-    return { kind: 'cover', title: 'หน้าปก', els: els };
+    return { kind: 'cover', title: 'หน้าปก', els: els, fx: [Object.assign({ key: 'logo', minW: RE.COVER_IMG.logo.minW }, lg), Object.assign({ key: 'badge', minW: RE.COVER_IMG.badge.minW }, bd)] };
   };
+  // ตำแหน่งเดิมของตรากรมและป้ายบนหน้าปก (นิ้ว) · FX_LIMIT = ขอบเขตที่ลากได้ (พื้นที่ด้านในกรอบสไลด์)
+  RE.COVER_IMG = { logo: { x: 9.833, y: 2.458, w: 2.167, h: 2.167, minW: 0.6 }, badge: { x: 8.375, y: 5.153, w: 5.5, h: 1.389, minW: 2 } };
+  RE.FX_LIMIT = { x0: 2.45, x1: 19.75, top: 0.25, bottom: 10.9 };
+  RE.BADGE_TEXT = 'รายงานผลการปฏิบัติงาน\nหมวดทางหลวงเชิงเนิน';
+  function clampNum(v, lo, hi) { v = Number(v); return Math.min(Math.max(lo, hi), Math.max(lo, isFinite(v) ? v : lo)); }
 
   // ความกว้างข้อความ (นิ้ว) ด้วยฟอนต์ Prompt — วัดจริงด้วย canvas ถ้าวัดไม่ได้ใช้ค่าประมาณ
   let measureCtx = null;
@@ -1548,8 +1578,9 @@
     return Object.assign({}, spec, { els: els });
   };
 
-  // หน้าปิดท้าย — ctx: { endText, photo: {id, w, h, fx, fy, z} | null }
-  // ไม่เปลี่ยนรูปและข้อความ = ใช้ภาพต้นฉบับ (frame-end.jpg มีรูปและคำว่า "จบการนำเสนอ" ในภาพอยู่แล้ว)
+  // หน้าปิดท้าย — ctx: { endText, photo: {id, w, h, fx, fy, z} | null, adj: { dx, dy (นิ้ว), k (อัตราย่อ/ขยาย) } | null }
+  // ไม่เปลี่ยนรูป ข้อความ และตำแหน่ง = ใช้ภาพต้นฉบับ (frame-end.jpg มีรูปและคำว่า "จบการนำเสนอ" ในภาพอยู่แล้ว)
+  // ย้าย/ย่อขยายข้อความโดยใช้รูปเดิม = ปูรูปถนน cover-default.jpg ทับ เพื่อไม่ให้ป้ายเดิมในภาพค้างอยู่ที่เก่า
   RE.slideEnd = function (ctx) {
     ctx = ctx || {};
     const DEF = 'จบการนำเสนอ';
@@ -1557,24 +1588,40 @@
     let lines = String(ctx.endText || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
     if (!lines.length) lines = [DEF];
     const p = ctx.photo;
-    if (p) els.push({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, soft: 0.14, x: 2.583, y: 0.375, w: 17.083, h: 10.514 });
-    if (p || lines.join('\n') !== DEF) {
+    const adj = ctx.adj || null;
+    const area = { x: 2.583, y: 0.375, w: 17.083, h: 10.514 };
+    if (p) els.push(Object.assign({ type: 'photo', id: p.id, pw: p.w, ph: p.h, fx: p.fx, fy: p.fy, z: p.z, soft: 0.14 }, area));
+    else if (adj) els.push(Object.assign({ type: 'image', src: A('cover-default.jpg'), pw: 2400, ph: 1599, soft: 0.14 }, area));
+    const own = !!(p || adj);   // พื้นหลังไม่ใช่ภาพต้นฉบับที่มีป้ายในตัว
+    const longest = Math.max.apply(null, lines.map(function (s) { return textWidthIn(s, 40); }));
+    const auto = Math.max(14, Math.floor(40 * Math.min(1, 5.7 / (longest * 1.05), 4 / lines.length)));
+    const k = adj ? clampNum(adj.k || 1, 0.3, 4) : 1;
+    const size = Math.min(130, Math.max(12, Math.round(auto * k)));
+    const pitch = size / 72 * 1.55, B = 0.2 * Math.min(1, size / 40);
+    const widest = Math.max.apply(null, lines.map(function (s) { return textWidthIn(s, size); })) * 1.05 + 0.3;
+    const tw = Math.min(16.8, Math.max(6.3 * Math.min(1, k), widest)), th = Math.max(0.875 * k, size / 72 * 1.35);
+    const lh = size / 72 * 1.25 + 2 * B;
+    const bw = Math.min(tw, widest) + 2 * B, bh = lh + (lines.length - 1) * pitch;
+    // กึ่งกลางของชุดข้อความ: ค่าอัตโนมัติ (cx0, cy0) + ระยะที่ผู้ใช้ลาก
+    const cx0 = 15.906, cy0 = 1.6775 + (lines.length - 1) * (auto / 72 * 1.55) / 2;
+    const L = RE.FX_LIMIT;
+    const cx = adj ? clampNum(cx0 + (+adj.dx || 0), L.x0 + bw / 2, L.x1 - bw / 2) : cx0;
+    const cy = adj ? clampNum(cy0 + (+adj.dy || 0), L.top + bh / 2, L.bottom - bh / 2) : cy0;
+    if (own || lines.join('\n') !== DEF) {
       // แผ่นขาวขอบฟุ้งรองหลังข้อความแบบหน้าปก (กว้างตามความยาวข้อความ) · ข้อความยาวจะย่อตัวอักษรเอง
-      const longest = Math.max.apply(null, lines.map(function (s) { return textWidthIn(s, 40); }));
-      const size = Math.max(14, Math.floor(40 * Math.min(1, 5.7 / (longest * 1.05), 4 / lines.length)));
-      const pitch = size / 72 * 1.55, B = 0.2;
       // ใช้รูปเดิมของระบบ: ในภาพมีป้ายสีทองและข้อความเดิมอยู่ ต้องปิดทับด้วยแผ่นขาวทึบก่อน
-      if (!p) els.push({ type: 'softbox', x: 12.45, y: 0.85, w: 6.9, h: 1.65 + (lines.length - 1) * pitch, blur: B, opacity: 1 });
+      if (!own) els.push({ type: 'softbox', x: 12.45, y: 0.85, w: 6.9, h: 1.65 + (lines.length - 1) * pitch, blur: 0.2, opacity: 1 });
       const boxes = [], texts = [];
       lines.forEach(function (s, i) {
-        const t = { type: 'text', x: 12.756, y: 1.24 + i * pitch, w: 6.3, h: 0.875, text: s, size: size, bold: true, color: NAVY, align: 'center', valign: 'middle' };
-        const bw = Math.min(t.w, textWidthIn(s, size) * 1.05 + 0.3) + 2 * B, bh = size / 72 * 1.25 + 2 * B;
-        if (p) boxes.push({ type: 'softbox', x: t.x + (t.w - bw) / 2, y: t.y + (t.h - bh) / 2, w: bw, h: bh, blur: B, opacity: 0.85 });
+        const mid = cy + (i - (lines.length - 1) / 2) * pitch;
+        const t = { type: 'text', x: cx - tw / 2, y: mid - th / 2, w: tw, h: th, text: s, size: size, bold: true, color: NAVY, align: 'center', valign: 'middle' };
+        const w = Math.min(tw, textWidthIn(s, size) * 1.05 + 0.3) + 2 * B;
+        if (own) boxes.push({ type: 'softbox', x: cx - w / 2, y: mid - lh / 2, w: w, h: lh, blur: B, opacity: 0.85 });
         texts.push(t);
       });
       els.push.apply(els, boxes.concat(texts));
     }
-    return { kind: 'end', title: 'จบการนำเสนอ', els: els };
+    return { kind: 'end', title: 'จบการนำเสนอ', els: els, fx: [{ key: 'end', x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh, minW: 1.5, cx0: cx0, cy0: cy0, k: k }] };
   };
 
   /* ======================================================================

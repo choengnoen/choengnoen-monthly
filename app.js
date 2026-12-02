@@ -1348,11 +1348,11 @@
      ====================================================================== */
   function coverSpec() {
     const c = photosOf('cover')[0];
-    return RE.slideCover({ mk: S.mk, meetingText: rep().meetingText, orgText: rep().orgText, adj: coverAdjNow(), cover: c ? photoSpec(c) : null, logo: emblem() });
+    return RE.slideCover({ mk: S.mk, meetingText: rep().meetingText, orgText: rep().orgText, badgeText: rep().badgeText, adj: coverAdjNow(), img: fxNow('coverImg'), cover: c ? photoSpec(c) : null, logo: emblem() });
   }
-  function endSpec() {
+  function endSpec(text) {
     const e = photosOf('end')[0];
-    return RE.slideEnd({ endText: rep().endText, photo: e ? photoSpec(e) : null });
+    return RE.slideEnd({ endText: text != null ? text : rep().endText, adj: fxNow('endAdj'), photo: e ? photoSpec(e) : null });
   }
   function problemSpecs(pr) {
     const pts = pr.points || [];
@@ -1372,18 +1372,21 @@
     let h = '<div class="card"><div class="card-head"><h2>หน้าปก</h2></div><div class="work"><div id="coverPrev"></div><div>' +
       '<label class="f">ข้อความบรรทัดบน</label><input type="text" id="orgText" placeholder="แขวงทางหลวงระยอง" value="' + esc(r.orgText || '') + '">' +
       '<label class="f" style="margin-top:10px">ข้อความบรรทัดล่าง</label><textarea id="meetingText" rows="3" style="resize:vertical;line-height:1.5" placeholder="การประชุมประจำเดือน ' + esc(RE.mkLabel(RE.nextMk(S.mk))) + '">' + esc(r.meetingText || '') + '</textarea>' +
+      '<label class="f" style="margin-top:10px">ข้อความในป้ายน้ำเงิน</label><textarea id="badgeText" rows="2" style="resize:vertical;line-height:1.5">' + esc(r.badgeText || RE.BADGE_TEXT) + '</textarea>' +
       '<label class="f" style="margin-top:14px" title="คลิกข้อความบนภาพตัวอย่างเพื่อเลือก แล้วลากเพื่อย้ายตำแหน่ง">ขนาดตัวอักษร (คลิกข้อความบนภาพ แล้วลากย้ายได้)</label>' +
       '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
       '<button type="button" class="btn btn-sm" id="cvMinus" aria-label="ลดขนาดตัวอักษร" disabled>A−</button>' +
       '<input type="number" id="cvSize" min="12" max="90" step="1" style="width:78px" aria-label="ขนาดตัวอักษร (pt)" disabled>' +
       '<button type="button" class="btn btn-sm" id="cvPlus" aria-label="เพิ่มขนาดตัวอักษร" disabled>A+</button>' +
       '<button type="button" class="btn btn-sm" id="cvReset" title="คืนขนาดและตำแหน่งของบรรทัดที่เลือกเป็นค่าเดิม" disabled>คืนค่าเดิม</button></div>' +
+      '<button type="button" class="btn btn-sm hidden" id="cvImgReset" style="margin-top:10px">คืนตราและป้ายที่เดิม</button>' +
       '<label class="f" style="margin-top:14px">รูปหน้าปก (ใช้รูปแนวนอน)</label>' +
       '<button class="btn btn-pmgr" data-pmgr-cover="1" title="เปลี่ยนรูปปก และเลือกจุดกึ่งกลางของรูป">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
       '</div></div></div>';
 
     h += '<div class="card"><div class="card-head"><h2>หน้าปิดท้าย</h2></div><div class="work"><div id="endPrev"></div><div>' +
       '<label class="f">ข้อความ</label><textarea id="endText" rows="2" style="resize:vertical;line-height:1.5" placeholder="จบการนำเสนอ">' + esc(r.endText || '') + '</textarea>' +
+      '<button type="button" class="btn btn-sm hidden" id="endAdjReset" style="margin-top:10px">คืนข้อความที่เดิม</button>' +
       '<label class="f" style="margin-top:14px">รูปหน้าปิดท้าย (ใช้รูปแนวนอน)</label>' +
       '<button class="btn btn-pmgr" data-pmgr-end="1" title="เปลี่ยนรูปหน้าปิดท้าย และเลือกจุดกึ่งกลางของรูป">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน</button>' +
       '</div></div></div>';
@@ -1432,8 +1435,13 @@
     renderProblemPreviews();
     bindRich(p);
 
-    const saveCoverText = debounce(function () { run(function () { return saveReport({ meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim(), endText: $('#endText').value.trim() }); }); }, 700);
+    const saveCoverText = debounce(function () { run(function () { return saveReport({ meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim(), badgeText: badgeInput(), endText: $('#endText').value.trim() }); }); }, 700);
     $('#meetingText').oninput = function () { liveCover(); saveCoverText(); };
+    $('#badgeText').oninput = function () { liveCover(); saveCoverText(); };
+    $('#coverPrev').addEventListener('pointerdown', onFxPointerDown);
+    $('#endPrev').addEventListener('pointerdown', onFxPointerDown);
+    $('#cvImgReset').onclick = function () { setFx('coverImg', { logo: null, badge: null }); };
+    $('#endAdjReset').onclick = function () { setFx('endAdj', null); };
     $('#orgText').oninput = function () { liveCover(); saveCoverText(); };
     $('#coverPrev').addEventListener('pointerdown', onCoverPointerDown);
     $('#cvMinus').onclick = function () { cvSizeTo(cvSizeNow() - 2); };
@@ -1441,11 +1449,7 @@
     $('#cvSize').onchange = function () { if (this.value !== '') cvSizeTo(+this.value); decorateCover(); };
     $('#cvReset').onclick = function () { cvSetLine({ dx: 0, dy: 0, size: 0 }); };
     decorateCover();
-    $('#endText').oninput = function () {
-      const e = photosOf('end')[0];
-      $('#endPrev').innerHTML = slideHtml(RE.slideEnd({ endText: this.value, photo: e ? photoSpec(e) : null }));
-      saveCoverText();
-    };
+    $('#endText').oninput = function () { liveEnd(); saveCoverText(); };
     $('[data-pmgr-end]', p).onclick = function () { openPhotoMgr('end', 'จัดการรูปหน้าปิดท้าย', function () { return { name: '' }; }); };
     $('[data-pmgr-cover]', p).onclick = function () { openPhotoMgr('cover', 'จัดการรูปหน้าปก', function () { return { name: '' }; }); };
     $$('[data-pmgr-pt]', p).forEach(function (b) {
@@ -1763,12 +1767,112 @@
   }
   function coverCtxLive() {
     const c = photosOf('cover')[0];
-    return { mk: S.mk, meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim(), adj: coverAdjNow(), cover: c ? photoSpec(c) : null, logo: emblem() };
+    return { mk: S.mk, meetingText: $('#meetingText').value.trim(), orgText: $('#orgText').value.trim(), badgeText: badgeInput(), adj: coverAdjNow(), img: fxNow('coverImg'), cover: c ? photoSpec(c) : null, logo: emblem() };
+  }
+  // ข้อความในป้ายตามช่องกรอก ('' = ใช้ข้อความเดิมของป้าย)
+  function badgeInput() {
+    const v = $('#badgeText').value.trim();
+    return v === RE.BADGE_TEXT ? '' : v;
   }
   function liveCover() {
-    $('#coverPrev').innerHTML = slideHtml(RE.slideCover(coverCtxLive()));
-    decorateCover();
+    drawCover(RE.slideCover(coverCtxLive()));
   }
+  function drawCover(spec) {
+    const el = $('#coverPrev');
+    if (!el) return;
+    el.innerHTML = slideHtml(spec);
+    decorateCover();
+    decorateFx(el, spec);
+    const b = $('#cvImgReset'), img = fxNow('coverImg') || {};
+    if (b) b.classList.toggle('hidden', !img.logo && !img.badge);
+  }
+  function drawEnd(spec) {
+    const el = $('#endPrev');
+    if (!el) return;
+    el.innerHTML = slideHtml(spec);
+    decorateFx(el, spec);
+    const b = $('#endAdjReset');
+    if (b) b.classList.toggle('hidden', !fxNow('endAdj'));
+  }
+  function liveEnd() { const t = $('#endText'); drawEnd(endSpec(t ? t.value : null)); }
+
+  /* ---------------- ลาก/ย่อ-ขยาย ตรากรม ป้ายหน้าปก และข้อความหน้าปิดท้าย ----------------
+     คลิก = เลือก · ลากกลางกรอบ = ย้าย · ลากมุม = ย่อ/ขยายคงสัดส่วน
+     เก็บที่ reports.coverImg = { logo: {x,y,w}|null, badge: {x,y,w}|null } และ reports.endAdj = { dx, dy, k } | null */
+  let selFx = null;
+  const fxDrafts = {};   // เดือน → ค่าที่ปรับแล้วแต่ยังบันทึกไม่สำเร็จ
+  function fxNow(field) {
+    const d = fxDrafts[S.mk];
+    return d && field in d ? d[field] : rep()[field] || null;
+  }
+  const saveFx = debounce(function () {
+    Object.keys(fxDrafts).forEach(function (mk) {
+      const sent = fxDrafts[mk];
+      run(function () { return saveReport(sent, mk).then(function () { return true; }); })
+        .then(function (ok) { if (ok && fxDrafts[mk] === sent) delete fxDrafts[mk]; });   // บันทึกไม่สำเร็จ = เก็บค่าที่ปรับไว้ต่อ
+    });
+  }, 500);
+  function setFx(field, value) {
+    const patch = {}; patch[field] = value;
+    fxDrafts[S.mk] = Object.assign({}, fxDrafts[S.mk], patch);
+    if (field === 'endAdj') liveEnd(); else liveCover();
+    saveFx();
+  }
+  function decorateFx(el, spec) {
+    const slide = $('.slide', el);
+    if (!slide) return;
+    (spec.fx || []).forEach(function (r) {
+      const d = document.createElement('div');
+      d.className = 'fx-box' + (selFx === r.key ? ' on' : '');
+      d.title = 'คลิกแล้วลากเพื่อย้าย · ลากมุมเพื่อย่อ/ขยาย';
+      d.style.cssText = 'left:' + (r.x / W * 100) + '%;top:' + (r.y / H * 100) + '%;width:' + (r.w / W * 100) + '%;height:' + (r.h / H * 100) + '%';
+      d.innerHTML = ['nw', 'ne', 'se', 'sw'].map(function (h) { return '<i data-h="' + h + '"></i>'; }).join('');
+      d.__fx = r;
+      slide.appendChild(d);
+    });
+  }
+  function selectFx(key) {
+    selFx = key;
+    $$('.fx-box').forEach(function (d) { d.classList.toggle('on', d.__fx.key === key); });
+  }
+  function onFxPointerDown(ev) {
+    const d = ev.target.closest && ev.target.closest('.fx-box');
+    if (!d) return;
+    const r = d.__fx, wasSel = selFx === r.key;
+    selectFx(r.key);
+    // จอสัมผัส: แตะครั้งแรก = เลือกเท่านั้น (ยังเลื่อนหน้าจอได้) เลือกแล้วจึงลาก
+    if (ev.button !== 0 || (ev.pointerType !== 'mouse' && !wasSel)) return;
+    ev.preventDefault();
+    const h = ev.target.getAttribute('data-h') || '', k = W / d.parentNode.getBoundingClientRect().width;
+    const x0 = ev.clientX, y0 = ev.clientY, mk = S.mk, L = RE.FX_LIMIT;
+    const lim = { x0: L.x0, x1: L.x1, top: L.top, bottom: L.bottom, minW: r.minW, minH: r.minW * r.h / r.w };
+    const round = function (v) { return Math.round(v * 1000) / 1000; };
+    let moved = false;
+    const move = function (e) {
+      if (e.pointerId !== ev.pointerId || S.mk !== mk) return;
+      if (!moved && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) < 4) return;   // คลิกเฉย ๆ ไม่ถือว่าลาก
+      moved = true;
+      const n = draggedBox(r, h, (e.clientX - x0) * k, (e.clientY - y0) * k, lim);
+      if (r.key === 'end') {
+        setFx('endAdj', { dx: round(n.x + n.w / 2 - r.cx0), dy: round(n.y + n.h / 2 - r.cy0), k: round(Math.min(4, Math.max(0.3, r.k * n.w / r.w))) });
+      } else {
+        const img = Object.assign({ logo: null, badge: null }, fxNow('coverImg'));
+        img[r.key] = { x: round(n.x), y: round(n.y), w: round(n.w) };
+        setFx('coverImg', img);
+      }
+    };
+    const end = function (e) {
+      if (e.pointerId !== ev.pointerId) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
+  document.addEventListener('pointerdown', function (ev) { if (selFx && !(ev.target.closest && ev.target.closest('.fx-box'))) selectFx(null); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && selFx) selectFx(null); });
   /* ---------------- ปรับขนาด/ย้ายข้อความบนหน้าปก ----------------
      คลิกข้อความบนสไลด์ = เลือก · ลาก = ย้าย · A−/A+ หรือพิมพ์ = ขนาด (pt) · คืนค่าเดิม = ล้างเฉพาะบรรทัดที่เลือก
      เก็บที่ reports.coverAdj[บรรทัด] = { dx, dy (นิ้ว เลื่อนจากตำแหน่งอัตโนมัติ), size (pt; 0 = อัตโนมัติ) } — บรรทัด 0 = บรรทัดบน */
@@ -1834,10 +1938,11 @@
     window.addEventListener('pointercancel', end);
   }
   function renderCoverPreview() {
-    const el = $('#coverPrev'); if (el) { el.innerHTML = slideHtml(coverSpec()); decorateCover(); }
-    const end = $('#endPrev'), t = $('#endText');
     // ระหว่างพิมพ์ ใช้ข้อความในช่อง (ยังไม่ทันบันทึกก็ไม่ย้อนกลับเป็นค่าเก่า)
-    if (end) { const ph = photosOf('end')[0]; end.innerHTML = slideHtml(t && t === document.activeElement ? RE.slideEnd({ endText: t.value, photo: ph ? photoSpec(ph) : null }) : endSpec()); }
+    const bt = $('#badgeText');
+    drawCover(bt && bt === document.activeElement ? RE.slideCover(coverCtxLive()) : coverSpec());
+    const t = $('#endText');
+    drawEnd(endSpec(t && t === document.activeElement ? t.value : null));
   }
   function renderProblemPreviews() {
     problems().forEach(function (pr) {
