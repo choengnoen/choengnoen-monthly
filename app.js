@@ -1398,6 +1398,8 @@
         '<button class="btn btn-sm btn-danger" data-delprob="' + pr.id + '">ลบเรื่องนี้</button></div>' +
         '<div class="work"><div class="prob-prev" data-probprev="' + pr.id + '"></div><div class="prob-side">' +
         '<div class="pf-head"><div><label class="f">หัวเรื่อง</label><input type="text" data-pf="title" value="' + esc(pr.title || '') + '"></div></div>';
+      const nOnSlide = Math.max(1, Math.min(3, (pr.points || []).length));
+      const boxIn = Math.round((16.8 - 0.35 * (nOnSlide - 1)) / nOnSlide * 100) / 100;   // ความกว้างกล่องข้อความบนสไลด์ (นิ้ว) ใช้ย่อระยะย่อหน้าในช่องพิมพ์ให้เป็นสัดส่วนเดียวกัน
       (pr.points || []).forEach(function (pt, k) {
         const slot = 'prob:' + pr.id + ':' + pt.id;
         const n = photosOf(slot).length;
@@ -1414,7 +1416,7 @@
           '<button type="button" class="btn btn-sm rich-i" data-palign="left" title="ชิดซ้าย" aria-label="ชิดซ้าย" aria-pressed="false">' + RICH_ICON.l + '</button>' +
           '<button type="button" class="btn btn-sm rich-i" data-palign="center" title="กึ่งกลาง" aria-label="กึ่งกลาง" aria-pressed="false">' + RICH_ICON.c + '</button>' +
           '<button type="button" class="btn btn-sm rich-i" data-palign="right" title="ชิดขวา" aria-label="ชิดขวา" aria-pressed="false">' + RICH_ICON.r + '</button></div>' +
-          '<div class="rich' + (capText ? '' : ' is-empty') + '" contenteditable="true" data-tf="text" role="textbox" aria-multiline="true" aria-label="ข้อความใต้หัวเรื่อง" spellcheck="false" data-ph="กม.44+000 ถึง กม.46+000 ทั้งสองด้าน&#10;ไหล่ทาง ถูกน้ำกัดเซาะ&#10;ลึก 30 ม.">' + richHtml(capText, RE.boldMask(pt, capText), pt.paras) + '</div></div>' +
+          '<div class="rich' + (capText ? '' : ' is-empty') + '" style="--box:' + boxIn + '" contenteditable="true" data-tf="text" role="textbox" aria-multiline="true" aria-label="ข้อความใต้หัวเรื่อง" spellcheck="false" data-ph="กม.44+000 ถึง กม.46+000 ทั้งสองด้าน&#10;ไหล่ทาง ถูกน้ำกัดเซาะ&#10;ลึก 30 ม.">' + richHtml(capText, RE.boldMask(pt, capText), pt.paras) + '</div></div>' +
           '<button class="btn btn-icon btn-danger pt-del" data-delpt="' + pt.id + '" title="ลบจุดนี้" aria-label="ลบจุดนี้">✕</button></div>' +
           '<div class="pf-pt2">' +
           '<button class="btn btn-pmgr" data-pmgr-pt="' + slot + '" data-ptno="' + (k + 1) + '" title="เพิ่ม/ลบ/เรียงลำดับรูป เลือกจุดกึ่งกลาง และแบบจัดวาง (แนะนำ 2 รูป: ภาพรวม + ภาพระยะใกล้)">' + PHOTO_EDIT_ICON + 'แนบภาพรายงาน' + (n ? ' (' + n + ' รูป)' : '') + '</button></div>' +
@@ -1530,9 +1532,22 @@
     r: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg>'
   };
   const IND_MAX = 12;   // นิ้ว (~30 ซม.)
+  // บรรทัดรายการ (ขึ้นต้น - • * หรือเลขข้อ) ชิดซ้ายเหมือนบนสไลด์ ; บรรทัดธรรมดาที่ไม่ได้ตั้งแนวเอง อยู่กึ่งกลางเหมือนบนสไลด์ ; บรรทัดว่างตามบรรทัดก่อนหน้า
+  const BUL = /^\s*(?:[-–—•*●▪]|\d{1,2}[.)](?=\s))/;
+  function markBullets(ed) {
+    let prev = false;
+    Array.prototype.forEach.call(ed.children, function (d) {
+      const t = d.textContent.replace(/ /g, ' ');
+      const b = t.trim() ? BUL.test(t) : prev;
+      prev = b;
+      if (b) d.setAttribute('data-b', '1'); else d.removeAttribute('data-b');
+    });
+  }
   function richHtml(text, mask, paras) {
-    let pos = 0;
+    let pos = 0, prevB = false;
     return String(text).split('\n').map(function (line, k) {
+      const isB = line.trim() ? BUL.test(line) : prevB;
+      prevB = isB;
       const from = pos, q = (paras && paras[k]) || {};
       pos += line.length + 1;
       let h = '', i = 0;
@@ -1544,7 +1559,7 @@
         i = j;
       }
       const ind = Math.max(0, Math.min(IND_MAX, Number(q.i) || 0)), al = /^(left|center|right)$/.test(q.a) ? q.a : '';
-      return '<div' + (ind ? ' data-ind="' + ind + '" style="--ind:' + ind + '"' : '') + (al ? ' data-al="' + al + '"' : '') + '>' + (h || '<br>') + '</div>';
+      return '<div' + (isB ? ' data-b="1"' : '') + (ind ? ' data-ind="' + ind + '" style="--ind:' + ind + '"' : '') + (al ? ' data-al="' + al + '"' : '') + '>' + (h || '<br>') + '</div>';
     }).join('');
   }
   function readRich(root) {
@@ -1581,7 +1596,7 @@
     const ranges = [];
     mask.replace(/1+/g, function (m, at) { ranges.push({ s: at, e: at + m.length }); return m; });   // Firestore ไม่รับอาร์เรย์ซ้อน จึงเก็บเป็น {s, e}
     const ps = paras.map(function (p) { if (!p.ind && !p.al) return null; const o = {}; if (p.ind) o.i = Math.round(p.ind * 1000) / 1000; if (p.al) o.a = p.al; return o; });
-    return { text: text, ranges: ranges, paras: ps.some(Boolean) ? ps : [] };
+    return { text: text, ranges: ranges, paras: text ? ps : [] };   // มีข้อความ = เก็บทุกบรรทัด (null = ไม่ได้ตั้ง) เพื่อให้สไลด์วางแบบเดียวกับช่องพิมพ์
   }
   // ย่อหน้าที่ถูกเลือกอยู่ (หรือที่เคอร์เซอร์อยู่) ในกล่องข้อความ
   function richRange(ed) {
@@ -1696,6 +1711,7 @@
     if (el.hasAttribute('data-pf')) pr[el.getAttribute('data-pf')] = el.value;
     else {
       const pt = pr.points.find(function (x) { return x.id === el.closest('[data-ptid]').getAttribute('data-ptid'); });
+      markBullets(el);
       const t = readRich(el);
       el.classList.toggle('is-empty', !t.text);
       pt.text = t.text; pt.boldRanges = t.ranges; pt.paras = t.paras;

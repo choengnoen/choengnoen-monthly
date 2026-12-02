@@ -1435,7 +1435,7 @@
     if (head) els.push({ type: 'text', x: 2.4, y: headY, w: 17.3, h: headH, text: head, size: headSize, bold: true, color: NAVY, align: 'center', valign: 'middle', lineSpacing: 1.35 });
     pts = (pts && pts.length ? pts : [{}]).slice(0, 3).map(function (p) {
       const t = RE.problemRich(p);
-      return { caption: t.text, mask: t.mask, paras: t.paras, imgBox: p.imgBox, textBox: p.textBox };
+      return { caption: t.text, mask: t.mask, paras: t.paras, explicit: Array.isArray(p.paras) && p.paras.length > 0, imgBox: p.imgBox, textBox: p.textBox };
     });
     const n = pts.length, X0 = 2.65, W = 16.8, gap = 0.35;
     const cw = (W - gap * (n - 1)) / n;
@@ -1476,7 +1476,7 @@
       const tw = pt.textBox ? Math.min(TB.x1 - TB.x0, Math.max(TB.minW, Number(pt.textBox.w) || cw)) : cw;
       const blocks = RE.textBlocks(cap.text, pt.mask, pt.paras);
       // ผู้ใช้กำหนดระยะย่อหน้า/การจัดชิดเอง = วางทีละบรรทัดแบบ Word (ระยะนับจากขอบซ้ายของกล่องข้อความ)
-      const explicit = blocks.some(function (b) { return b.paras.some(function (q) { return q.ind > 0 || q.al; }); });
+      const explicit = pt.explicit || blocks.some(function (b) { return b.paras.some(function (q) { return q.ind > 0 || q.al; }); });
       const items = [];
       blocks.forEach(function (b) {
         b.text = b.lines.join('\n'); b.mask = b.masks.join('0');
@@ -1486,7 +1486,7 @@
         b.lines.forEach(function (line, k) {
           const q = b.paras[k], ind = Math.min(q.ind, Math.max(0, tw - 2));
           let lx = ind, lw = tw - ind, al = q.al || 'center';
-          if (!q.al && b.bullet) { lx = (tw - b.bw) / 2 + ind; lw = b.bw; al = 'left'; }
+          if (!q.al && b.bullet) al = 'left';   // เหมือนช่องพิมพ์: รายการชิดซ้ายของกล่อง + ระยะย่อหน้า
           items.push({ text: line, mask: b.masks[k], x: lx, w: lw, align: al, h: capLines(line, capSize, lw) * capSize / 72 * LH });
         });
       });
