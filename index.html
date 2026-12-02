@@ -438,6 +438,10 @@ table.pend tr.skip td:last-child{opacity:1}
 /* บรรทัดที่ไม่ตัดคำ: ไม่ตัดท้ายข้อความทิ้งถ้าฟอนต์บนเครื่องนั้นกว้างกว่าที่วัดไว้เล็กน้อย */
 .slide .el-text.nw{overflow:visible}
 .slide .el-photo{background-repeat:no-repeat;background-color:#cfd8e3}
+/* หน้าปก: คลิกเลือกข้อความแล้วลากย้าย */
+#coverPrev .slide{user-select:none;-webkit-user-select:none}
+#coverPrev .el-text[data-line]{cursor:move}
+#coverPrev .el-text.cv-on{outline:2px dashed #2f7fd6;outline-offset:-2px;background:rgba(47,127,214,.08);touch-action:none}
 .slide .el-ph{border:2px dashed #9fb3c8;display:grid;place-items:center;color:#6d8199;background:rgba(255,255,255,.55);font-family:'Sarabun'}
 .slide .el-chart{background:#fff}
 /* ส่งออก PDF: พิมพ์สไลด์ทั้งหมดหน้าละ 1 สไลด์ ขนาดเท่าไฟล์ PowerPoint (20 x 11.25 นิ้ว) */
@@ -497,8 +501,8 @@ table.pend tr.skip td:last-child{opacity:1}
 .cd-head b{font-family:'Kanit',sans-serif;font-weight:600}
 .cd-all{border:0;background:none;color:#1f5fbf;font:inherit;font-size:13px;cursor:pointer;padding:2px 0}
 .cd-row{border-top:1px solid #e8edf3}
-.cd-avg{flex-basis:100%;padding-left:20px;font-size:12.5px;color:var(--ink-soft)}
-.cd-sum{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;padding:9px 14px;list-style:none;user-select:none}
+.cd-avg{padding:6px 14px 6px 34px;font-size:12.5px;color:var(--ink-soft);background:#f9fafc;border-top:1px dashed #e3e9f0}
+.cd-sum{display:flex;align-items:center;gap:8px;padding:9px 14px;list-style:none;user-select:none}
 .cd-sum::-webkit-details-marker{display:none}
 .cd-sum::before{content:'▸';color:var(--ink-mute);width:12px;flex:none;transition:transform .15s}
 .cd-row[open]>.cd-sum::before{transform:rotate(90deg)}
@@ -570,6 +574,9 @@ details.prev .slide{cursor:zoom-in}
 .slide .img-box{cursor:pointer;z-index:4;user-select:none;-webkit-user-select:none}
 .slide .img-box:hover{outline:2px dashed var(--blue)}
 .slide .img-box.on{cursor:move;outline:2px solid var(--blue);touch-action:none}
+.slide .img-box.txt-box:hover{outline-color:#d9730d}
+.slide .img-box.txt-box.on{outline-color:#d9730d}
+.img-box.txt-box i{border-color:#d9730d}
 .img-box i{position:absolute;display:none;width:14px;height:14px;margin:-7px 0 0 -7px;background:#fff;border:2px solid var(--blue);border-radius:50%;touch-action:none}
 .img-box.on i{display:block}
 .img-box i[data-h="nw"]{left:0;top:0;cursor:nwse-resize}
