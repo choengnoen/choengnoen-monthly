@@ -1403,7 +1403,6 @@
         const n = photosOf(slot).length;
         const capText = typeof pt.text === 'string' ? pt.text.replace(/\r/g, '') : RE.problemCaption(pt);
         h += '<div class="pt" data-ptid="' + pt.id + '"><div class="pf-pt">' +
-          '<span class="pt-no" title="จุดที่ ' + (k + 1) + '">' + (k + 1) + '</span>' +
           '<div class="pf-text"><div class="rich-head"><span class="f">ข้อความใต้หัวเรื่อง</span></div>' +
           '<div class="rich-tools" role="toolbar" aria-label="จัดรูปแบบข้อความ">' +
           '<button type="button" class="btn btn-sm rich-b" data-boldbtn title="ตัวหนา (Ctrl+B)" aria-label="ตัวหนา" aria-pressed="false">B</button>' +
